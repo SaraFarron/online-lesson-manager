@@ -650,9 +650,7 @@ async def test_student_books_self_weekly_without_duration_or_subject_forgery(
         await driver.click("Change series end")
         await driver.click("No end")
         assert "Weekly recurrence with No end" in driver.session.last_message.text
-        assert "Autobreak after each lesson: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
         assert "New lesson at October 20" in driver.session.last_message.text
         assert "10:00 - 11:00" in driver.session.last_message.text
         await driver.click("Create lesson")
@@ -975,6 +973,44 @@ async def test_automatic_break_conflict_is_actionable_in_booking_review(
             in driver.session.last_message.text
         )
         assert "Choose another time." in driver.session.last_message.text
+        assert len(list((await db_session.scalars(select(Event))).all())) == 1
+    finally:
+        await _close_bot(driver, http)
+
+
+async def test_student_automatic_break_conflict_does_not_reveal_break(
+    client, db_session, bot_service_key, monkeypatch
+) -> None:
+    teacher, student = await _seed_accounts(db_session)
+    db_session.add(
+        Event(
+            teacher_id=teacher.id,
+            user_id=teacher.id,
+            event_type="LESSON",
+            start=datetime(2026, 10, 20, 10),
+            end=datetime(2026, 10, 20, 11),
+            post_break_minutes=5,
+        )
+    )
+    await db_session.commit()
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_schedule_clock,
+        lambda: datetime(2026, 10, 20, 8, tzinfo=UTC),
+    )
+    _, driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(student))
+    try:
+        await driver.text("/start")
+        await driver.click("Add lesson")
+        await driver.click("One time")
+        await driver.text("20/10/2026")
+        await driver.click("Enter time manually")
+        await driver.text("04:02")
+        assert "break" not in driver.session.last_message.text.lower()
+        await driver.click("Create lesson")
+
+        assert "That time is not available." in driver.session.last_message.text
+        assert "break" not in driver.session.last_message.text.lower()
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
         await _close_bot(driver, http)

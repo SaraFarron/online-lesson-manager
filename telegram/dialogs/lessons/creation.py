@@ -24,6 +24,7 @@ from telegram.api import (
     SessionView,
     StudentPickerPage,
 )
+from telegram.api.messages import student_safe_error
 from telegram.dialogs.schedule.dialog import open_schedule_week
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import (
@@ -136,7 +137,6 @@ async def open_lesson_creation(
                 teacher_timezone=context.timezone,
                 default_duration=context.lesson_length,
                 duration_minutes=context.lesson_length,
-                between_lessons_break=context.between_lessons_break,
             )
             state = LessonScreens.kind
     except (BackendError, BackendUnavailable) as exc:
@@ -218,7 +218,7 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
             "\nCustom duration applies only to this lesson or series; it does not "
             "change the teacher's default duration or between-lesson break."
         )
-    if resolution_data is not None:
+    if resolution_data is not None and data.get("is_teacher"):
         try:
             break_minutes = int(data["between_lessons_break"])
             if break_minutes == 0:
@@ -1012,7 +1012,7 @@ async def submit_lesson(
         data.update(
             submitting=False,
             needs_schedule_reload=exc.status == 409,
-            error=str(exc),
+            error=student_safe_error(str(exc), is_teacher=bool(data["is_teacher"])),
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return

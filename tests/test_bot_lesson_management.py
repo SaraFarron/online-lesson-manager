@@ -379,7 +379,7 @@ async def test_student_management_lists_only_own_hidden_lesson(
         await _close_bot(driver, http)
 
 
-async def test_student_can_move_and_cancel_own_occurrences_with_break_feedback(
+async def test_student_can_move_and_cancel_own_occurrences_without_break_details(
     client, db_session, bot_service_key, monkeypatch
 ) -> None:
     teacher, student = await _seed_accounts(db_session)
@@ -406,9 +406,7 @@ async def test_student_can_move_and_cancel_own_occurrences_with_break_feedback(
         inspect_time_message_id = driver.update_id + 1
         await driver.text("10:00")
         assert driver.deleted_message_ids()[-1] == inspect_time_message_id
-        assert "Autobreak after this occurrence: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
 
         await driver.click("Move this occurrence")
         await driver.text("16/11/2026")
@@ -416,30 +414,19 @@ async def test_student_can_move_and_cancel_own_occurrences_with_break_feedback(
         move_time_message_id = driver.update_id + 1
         await driver.text("12:00")
         assert driver.deleted_message_ids()[-1] == move_time_message_id
-        assert "Autobreak after replacement lesson: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
         await driver.click("Move occurrence")
-        assert "Autobreak after replacement lesson: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
         assert "(cancelled)" in driver.session.last_message.text
 
         await driver.click("Inspect occurrence")
         await driver.text("23/11/2026")
         await driver.text("10:00")
         await driver.click("Cancel this occurrence")
-        assert "automatic break reservation will also be removed" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
         await driver.click("Confirm")
 
-        assert "No automatic break is reserved after this cancelled occurrence." in (
-            driver.session.last_message.text
-        )
-        assert "automatic break reservation was also removed" in (
-            driver.session.last_message.text
-        )
+        assert "break" not in driver.session.last_message.text.lower()
         cancellations = list(
             (
                 await db_session.scalars(

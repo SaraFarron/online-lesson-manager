@@ -149,7 +149,6 @@ class TeacherBookingContext(BaseModel):
     work_end: str | None
     working_days: list[int]
     lesson_length: int = Field(gt=0)
-    between_lessons_break: int = Field(ge=0)
 
     @field_validator("timezone")
     @classmethod

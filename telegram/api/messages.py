@@ -65,6 +65,9 @@ BROADCAST_ERROR_MESSAGES = {
 }
 
 
+STUDENT_SCHEDULE_CONFLICT_MESSAGE = "That time is not available. Choose another time."
+
+
 POLICY_ERROR_MESSAGES = {
     "Teacher work hours are not configured": "The teacher has not configured working hours.",
     "Teacher working days are not configured": "The teacher has not configured working days.",
@@ -80,3 +83,20 @@ POLICY_ERROR_MESSAGES = {
     "Event overlaps an existing non-lesson event": "That time overlaps another scheduled event.",
     "Event overlaps an existing event": "That time overlaps another scheduled event.",
 }
+
+
+_AUTOMATIC_BREAK_ERROR_MESSAGES = frozenset(
+    {
+        POLICY_ERROR_MESSAGES["Event overlaps an automatic post-lesson break"],
+        POLICY_ERROR_MESSAGES[
+            "Automatic post-lesson break overlaps another scheduled event"
+        ],
+    }
+)
+
+
+def student_safe_error(message: str, *, is_teacher: bool) -> str:
+    """Hide the teacher's automatic-break details from student-facing errors."""
+    if not is_teacher and message in _AUTOMATIC_BREAK_ERROR_MESSAGES:
+        return STUDENT_SCHEDULE_CONFLICT_MESSAGE
+    return message

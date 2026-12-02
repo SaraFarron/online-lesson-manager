@@ -27,6 +27,7 @@ from telegram.api import (
     RecurrentOccurrenceMovePayload,
     SessionView,
 )
+from telegram.api.messages import student_safe_error
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import (
     delete_accepted_date_message,
@@ -274,6 +275,11 @@ def _format_date(value: date, timezone: str) -> str:
     )
 
 
+def _shows_breaks(data: dict[str, Any]) -> bool:
+    """Automatic breaks are a teacher setting and stay hidden from students."""
+    return SessionView.model_validate(data["view"]).account.role == "TEACHER"
+
+
 def _automatic_break_text(
     minutes: int,
     *,
@@ -328,7 +334,9 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
     }
 
 
-def _format_detail(detail: EventManagementDetail, timezone: str) -> str:
+def _format_detail(
+    detail: EventManagementDetail, timezone: str, *, show_breaks: bool
+) -> str:
     text = (
         f"{detail.subject_label}\n"
         f"First lesson: {_format_interval(detail.start, detail.end, timezone)}"
@@ -354,7 +362,7 @@ def _format_detail(detail: EventManagementDetail, timezone: str) -> str:
             f"\nCancelled occurrences: {detail.cancelled_occurrences}"
             f"{recurrence_timezone_note}"
         )
-        if detail.event_type == "LESSON":
+        if show_breaks and detail.event_type == "LESSON":
             text += "\n" + _automatic_break_text(
                 detail.post_break_minutes,
                 relation="each lesson",
@@ -364,7 +372,7 @@ def _format_detail(detail: EventManagementDetail, timezone: str) -> str:
                 "\nSelect a cancelled occurrence below to inspect its exact interval."
             )
     else:
-        if detail.event_type == "LESSON":
+        if show_breaks and detail.event_type == "LESSON":
             text += "\n" + _automatic_break_text(
                 detail.post_break_minutes,
                 relation="this lesson",
@@ -383,7 +391,7 @@ def _format_detail(detail: EventManagementDetail, timezone: str) -> str:
             f"{_format_interval(occurrence.start, occurrence.end, timezone)} "
             f"({status})"
         )
-        if detail.event_type == "LESSON":
+        if show_breaks and detail.event_type == "LESSON":
             if occurrence.status == "cancelled":
                 text += (
                     "\nNo automatic break is reserved after this cancelled occurrence."
@@ -410,7 +418,11 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     ]
     blocked = bool(data.get("needs_reload") or data.get("outcome_unknown"))
     return {
-        "detail_text": escape(_format_detail(detail, data["viewer_timezone"])),
+        "detail_text": escape(
+            _format_detail(
+                detail, data["viewer_timezone"], show_breaks=_shows_breaks(data)
+            )
+        ),
         "cancellation_items": cancellation_items,
         "notice": escape(str(data.get("notice", ""))),
         "feedback": feedback_block(
@@ -944,10 +956,15 @@ def _review_text(manager: DialogManager) -> str:
             f"To: {_format_interval(start, end, data['viewer_timezone'])}\n"
             f"Duration: {_format_duration_seconds(_duration_seconds(detail))}\n"
             "The original weekly occurrence will be cancelled and replaced by "
-            "a one-time lesson.\n"
-            + _automatic_break_text(
-                detail.post_break_minutes,
-                relation="replacement lesson",
+            "a one-time lesson."
+            + (
+                "\n"
+                + _automatic_break_text(
+                    detail.post_break_minutes,
+                    relation="replacement lesson",
+                )
+                if _shows_breaks(data)
+                else ""
             )
             + f"\nTimezone: {data['viewer_timezone']}"
         )
@@ -960,10 +977,11 @@ def _review_text(manager: DialogManager) -> str:
         f"Duration: {_format_duration_seconds(_duration_seconds(detail))}\n"
         f"Timezone: {data['viewer_timezone']}"
     )
-    text += "\n" + _automatic_break_text(
-        detail.post_break_minutes,
-        relation="each lesson" if detail.is_recurrent else "this lesson",
-    )
+    if _shows_breaks(data):
+        text += "\n" + _automatic_break_text(
+            detail.post_break_minutes,
+            relation="each lesson" if detail.is_recurrent else "this lesson",
+        )
     if detail.is_recurrent:
         cutoff_data = data.get("interval_end")
         cutoff = datetime.fromisoformat(cutoff_data) if cutoff_data else None
@@ -1030,7 +1048,7 @@ async def begin_delete(
             )
             + (
                 " Its automatic break reservations will also be removed."
-                if detail.post_break_minutes > 0
+                if _shows_breaks(manager.dialog_data) and detail.post_break_minutes > 0
                 else ""
             )
         ),
@@ -1059,9 +1077,13 @@ async def begin_cancel_occurrence(
             f"Timezone: {manager.dialog_data['viewer_timezone']}\n"
             "The rest of the series will remain unchanged."
             + (
-                "\nIts automatic break reservation will also be removed."
-                if detail.post_break_minutes > 0
-                else "\nNo automatic break is reserved after this occurrence."
+                (
+                    "\nIts automatic break reservation will also be removed."
+                    if detail.post_break_minutes > 0
+                    else "\nNo automatic break is reserved after this occurrence."
+                )
+                if _shows_breaks(manager.dialog_data)
+                else ""
             )
         ),
         error="",
@@ -1091,7 +1113,7 @@ async def confirm_action(
                 revision=detail.revision,
             )
             notice = "Lesson deleted."
-            if detail.post_break_minutes > 0:
+            if _shows_breaks(data) and detail.post_break_minutes > 0:
                 notice += " Its automatic break reservations were also removed."
             data.update(submitting=False, operation="delete", notice=notice)
             await _load_page(callback, manager, int(data["skip"]))
@@ -1115,11 +1137,16 @@ async def confirm_action(
                 manager,
                 occurrence.start,
                 (
-                    "This occurrence was cancelled. "
+                    "This occurrence was cancelled."
                     + (
-                        "Its automatic break reservation was also removed."
-                        if detail.post_break_minutes > 0
-                        else "No automatic break was reserved after it."
+                        " "
+                        + (
+                            "Its automatic break reservation was also removed."
+                            if detail.post_break_minutes > 0
+                            else "No automatic break was reserved after it."
+                        )
+                        if _shows_breaks(data)
+                        else ""
                     )
                 ),
             )
@@ -1140,7 +1167,7 @@ async def confirm_action(
             submitting=False,
             needs_reload=exc.status == 409,
             operation=action if exc.status == 409 else None,
-            error=str(exc),
+            error=student_safe_error(str(exc), is_teacher=_shows_breaks(data)),
             notice="",
         )
     except BackendUnavailable as exc:
@@ -1190,10 +1217,15 @@ async def submit_review(
                 manager,
                 occurrence.start,
                 (
-                    "The occurrence was moved; its replacement is a one-time lesson. "
-                    + _automatic_break_text(
-                        detail.post_break_minutes,
-                        relation="replacement lesson",
+                    "The occurrence was moved; its replacement is a one-time lesson."
+                    + (
+                        " "
+                        + _automatic_break_text(
+                            detail.post_break_minutes,
+                            relation="replacement lesson",
+                        )
+                        if _shows_breaks(data)
+                        else ""
                     )
                 ),
             )
@@ -1261,7 +1293,7 @@ async def submit_review(
             submitting=False,
             needs_reload=stale,
             operation="stale" if stale else None,
-            error=str(exc),
+            error=student_safe_error(str(exc), is_teacher=_shows_breaks(data)),
             notice="",
         )
     except BackendUnavailable as exc:
