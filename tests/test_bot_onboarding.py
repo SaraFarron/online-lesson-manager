@@ -202,10 +202,14 @@ async def test_student_manual_code_disabled_and_minute_bounds(
     try:
         await driver.text("/start")
         await driver.click("Register as student")
+        invalid_code_message_id = driver.update_id + 1
         await driver.text("unknown")
         assert driver.session.last_message.text.startswith("<b>❌ Error</b>\n")
         assert "not found" in driver.session.last_message.text
+        assert driver.deleted_message_ids()[-1] == invalid_code_message_id
+        valid_code_message_id = driver.update_id + 1
         await driver.text(teacher.teacher.code)
+        assert driver.deleted_message_ids()[-1] == valid_code_message_id
         await driver.click("Confirm teacher")
         await driver.click("Use current/default")
         await driver.click("Disable")

@@ -14,6 +14,7 @@ from aiogram_dialog.widgets.text import Const, Format
 from telegram.api import BackendError, BackendUnavailable, Registration
 from telegram.invitations import create_teacher_invitation
 from telegram.shared.access import backend
+from telegram.shared.command_cleanup import delete_command_message
 from telegram.shared.feedback import feedback_block
 from telegram.shared.inputs import (
     DAY_NAMES,
@@ -242,12 +243,13 @@ async def resolve_code(manager: DialogManager, value: str) -> None:
 
 
 async def code_input(
-    _message: Message,
+    message: Message,
     _widget: ManagedTextInput[str],
     manager: DialogManager,
     value: str,
 ) -> None:
     await resolve_code(manager, value)
+    await delete_command_message(message)
 
 
 async def confirm_teacher(
