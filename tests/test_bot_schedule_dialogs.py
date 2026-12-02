@@ -245,7 +245,7 @@ async def test_registered_student_can_open_week_and_return_home(
 
         message_id = student.session.last_message.message_id
         assert "STUDENT:" in student.session.last_message.text
-        assert "Lesson booking and schedule viewing are available" in (
+        assert "Lesson booking and schedule viewing are available" not in (
             student.session.last_message.text
         )
         await student.click("Today")

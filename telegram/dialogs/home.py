@@ -82,16 +82,6 @@ async def screen_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
             lines += [f"Lesson reminder: {lesson}", f"Homework reminder: {homework}"]
         elif account.role == "STUDENT":
             warnings.append("Student profile unavailable.")
-        if account.role == "STUDENT":
-            lines.append(
-                "Preferences saved. Lesson booking and schedule viewing are available. "
-                "Existing events can be managed. "
-                "Notifications are not active yet."
-            )
-        elif account.role == "ADMIN":
-            lines.append(
-                "Preferences saved. Booking rules and notifications are not active yet."
-            )
         invitation = dialog_manager.dialog_data.get("invitation", "")
         if invitation:
             lines += ["", f"Student invitation: {invitation}"]

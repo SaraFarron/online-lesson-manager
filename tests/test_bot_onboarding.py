@@ -182,10 +182,8 @@ async def test_student_deep_link_hours_and_existing_invitation(
         assert driver.session.last_message.message_id == first_id
         assert sum(c.__api_method__ == "sendMessage" for c in driver.session.calls) == 1
         await driver.text("/start")
-        assert (
-            "Preferences saved. Lesson booking and schedule viewing are available."
-            in (driver.session.last_message.text)
-        )
+        assert "Preferences saved" not in driver.session.last_message.text
+        assert "not active yet" not in driver.session.last_message.text
         other = await registered_teacher(api, 6000000001)
         await driver.text("/start " + other.teacher.code)
         assert "did not change" in driver.session.last_message.text
