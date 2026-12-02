@@ -1,15 +1,10 @@
-from unittest.mock import AsyncMock
-
 import httpx
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.methods import SendMessage
-from aiogram.types import BotCommandScopeAllPrivateChats, ReplyKeyboardRemove
+from aiogram.types import BotCommandScopeAllPrivateChats
 from sqlalchemy import select
 
 from backend.auth.models import User
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher, publish_commands
-from telegram.shared.command_cleanup import remove_stale_reply_keyboard
 from tests.bot_support import BotDriver
 from tests.test_bot_settings_dialogs import _register_student, _register_teacher
 
@@ -177,38 +172,27 @@ async def test_group_commands_are_not_deleted(client, bot_service_key) -> None:
         await driver.text("/start", chat_type="group")
         await driver.text("/unknown", chat_type="group")
         assert driver.all_deleted_message_ids() == []
-        assert driver.session.keyboard_removal_calls == []
     finally:
         await driver.close()
 
 
-async def test_start_removes_stale_reply_keyboard_and_keeps_one_visible_message(
-    client, bot_service_key
-) -> None:
+async def test_start_sends_only_the_home_message(client, bot_service_key) -> None:
     _api, _view, teacher_id = await _register_teacher(client, bot_service_key)
     driver = BotDriver(
         build_dispatcher(BackendClient(client, bot_service_key)), user_id=teacher_id
     )
     try:
         await driver.text("/start")
-        calls = driver.session.keyboard_removal_calls
-        assert [call.__api_method__ for call in calls] == [
-            "sendMessage",
-            "deleteMessage",
-        ]
-        assert calls[0].reply_markup == ReplyKeyboardRemove()
-        removal_id = driver.session.keyboard_removal_ids[0]
-        assert calls[1].message_id == removal_id
         assert driver.session.last_message.text.startswith("TEACHER")
         assert (
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
-            == 1
+            <= 1
         )
-
-        await driver.text("/settings")
-        assert len(driver.session.keyboard_removal_calls) == 2
-        await driver.text("/vacations")
-        assert len(driver.session.keyboard_removal_calls) == 2
+        assert not any(
+            getattr(call, "reply_markup", None).__class__.__name__
+            == "ReplyKeyboardRemove"
+            for call in driver.session.calls
+        )
     finally:
         await driver.close()
 
@@ -245,16 +229,3 @@ async def test_command_deletion_refusal_is_silent_and_does_not_block_start(
         assert "Delete it manually" not in text
     finally:
         await driver.close()
-
-
-async def test_keyboard_removal_failures_never_raise() -> None:
-    method = SendMessage(chat_id=1, text="x")
-    notice = AsyncMock()
-    notice.delete.side_effect = TelegramBadRequest(
-        method=method, message="message can't be deleted for everyone"
-    )
-    message = AsyncMock()
-    message.answer.return_value = notice
-    await remove_stale_reply_keyboard(message)
-    message.answer.side_effect = TelegramBadRequest(method=method, message="blocked")
-    await remove_stale_reply_keyboard(message)

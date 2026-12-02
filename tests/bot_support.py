@@ -13,7 +13,6 @@ from aiogram.types import (
     File,
     InputFile,
     Message,
-    ReplyKeyboardRemove,
     Update,
     User,
 )
@@ -45,8 +44,6 @@ class RecordingSession(BaseSession):
         self.delete_failure: str | None = None
         self.files: dict[str, tuple[str, bytes, int]] = {}
         self.sent_documents: list[tuple[int, str, bytes]] = []
-        self.keyboard_removal_ids: list[int] = []
-        self.keyboard_removal_calls: list[TelegramMethod[Any]] = []
 
     def register_file(
         self,
@@ -68,15 +65,7 @@ class RecordingSession(BaseSession):
         self, bot: Bot, method: TelegramMethod[TelegramType], timeout: int | None = None
     ) -> TelegramType:
         name = method.__api_method__
-        # The transient /start keyboard-removal message is recorded separately so
-        # visible-message assertions are unaffected by it.
-        if isinstance(getattr(method, "reply_markup", None), ReplyKeyboardRemove) or (
-            name == "deleteMessage"
-            and getattr(method, "message_id", None) in self.keyboard_removal_ids
-        ):
-            self.keyboard_removal_calls.append(method)
-        else:
-            self.calls.append(method)
+        self.calls.append(method)
         if name == "getMe":
             result: Any = User(
                 id=bot.id, is_bot=True, first_name="Test", username="lesson_test_bot"
@@ -97,15 +86,6 @@ class RecordingSession(BaseSession):
             data = method.model_dump()
             if name == "sendMessage":
                 self.next_id += 1
-            if isinstance(getattr(method, "reply_markup", None), ReplyKeyboardRemove):
-                self.keyboard_removal_ids.append(self.next_id)
-                return Message(  # type: ignore[return-value]
-                    message_id=self.next_id,
-                    date=datetime.now(UTC),
-                    chat=Chat(id=data["chat_id"], type="private"),
-                    from_user=User(id=bot.id, is_bot=True, first_name="Test"),
-                    text=data["text"],
-                ).as_(bot)
             result = Message(
                 message_id=data.get("message_id") or self.next_id,
                 date=datetime.now(UTC),

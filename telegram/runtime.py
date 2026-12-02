@@ -48,7 +48,6 @@ from telegram.invitations import create_teacher_invitation, parse_teacher_start_
 from telegram.shared.command_cleanup import (
     delete_command_message,
     is_private_command,
-    remove_stale_reply_keyboard,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,7 +85,6 @@ class CommandCleanupMiddleware(BaseMiddleware):
 async def start(
     message: Message, dialog_manager: DialogManager, command: CommandObject
 ) -> None:
-    await remove_stale_reply_keyboard(message)
     await dialog_manager.start(
         Screens.welcome, mode=StartMode.RESET_STACK, show_mode=ShowMode.EDIT
     )

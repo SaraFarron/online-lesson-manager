@@ -2,12 +2,11 @@ import logging
 import re
 
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import Message, ReplyKeyboardRemove
+from aiogram.types import Message
 
 logger = logging.getLogger(__name__)
 
 _COMMAND_PATTERN = re.compile(r"^/\w+(?:@\w+)?(?:\s|$)")
-_KEYBOARD_REMOVAL_TEXT = "…"
 
 
 def is_private_command(message: Message) -> bool:
@@ -29,16 +28,3 @@ async def delete_command_message(message: Message) -> bool:
         )
         return False
     return True
-
-
-async def remove_stale_reply_keyboard(message: Message) -> None:
-    # A reply keyboard can only be dismissed by a new message, so send one and
-    # remove it immediately; failures must never block the caller.
-    try:
-        notice = await message.answer(
-            _KEYBOARD_REMOVAL_TEXT, reply_markup=ReplyKeyboardRemove()
-        )
-    except TelegramAPIError as exc:
-        logger.warning("Could not remove the reply keyboard: %s", exc)
-        return
-    await delete_command_message(notice)
