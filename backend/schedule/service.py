@@ -48,18 +48,18 @@ async def get_schedule(
     else:
         range_start, range_end = local_week_bounds(schedule_date, viewer.timezone)
 
+    is_student = viewer.role == Roles.STUDENT
     raw_occurrences = await load_raw_occurrences(
         session,
         teacher_id,
         range_start,
         range_end,
-        include_automatic_breaks=True,
+        include_automatic_breaks=not is_student,
     )
     visible_occurrences = filter_vacation_visibility(
         raw_occurrences, teacher_id
     ).visible
 
-    is_student = viewer.role == Roles.STUDENT
     authorized_occurrences = (
         tuple(
             occurrence

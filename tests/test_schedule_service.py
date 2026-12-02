@@ -264,11 +264,9 @@ async def test_schedule_exposes_authorized_parent_linked_automatic_breaks(
     alice_items = alice_result.days[0].items
     assert {item.source_id for item in alice_items} >= {alice_lesson.id, series.id}
     assert all(item.source_id != bob_lesson.id for item in alice_items)
-    assert {
-        item.source_id
-        for item in alice_items
-        if item.source_kind == OccurrenceSourceKind.AUTOMATIC_BREAK
-    } == {alice_lesson.id, series.id}
+    assert not any(
+        item.source_kind == OccurrenceSourceKind.AUTOMATIC_BREAK for item in alice_items
+    )
 
 
 async def test_missing_or_blank_student_name_uses_neutral_fallback(

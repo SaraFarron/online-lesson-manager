@@ -20,10 +20,7 @@ _EVENT_LABELS = {
     "VACATION": "Vacation",
 }
 _STATUS_MARKERS = {"past": "✅", "ongoing": "▶️", "upcoming": "⏳"}
-_AUTOMATIC_BREAK_LABELS: dict[ViewerRole, str] = {
-    "TEACHER": "Automatic break",
-    "STUDENT": "Teacher's automatic break",
-}
+_AUTOMATIC_BREAK_LABEL = "Automatic break"
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +194,7 @@ def _render_item(
         interval = f"{start_date} {start_clock}–{end_date} {end_clock}"
 
     event_label = (
-        _AUTOMATIC_BREAK_LABELS[role]
+        _AUTOMATIC_BREAK_LABEL
         if item.source_kind == "automatic_break"
         else _EVENT_LABELS[item.event_type]
     )

@@ -250,13 +250,10 @@ def test_automatic_and_manual_breaks_have_distinct_read_only_labels() -> None:
     )
 
     teacher_text = _visible_text(format_schedule_pages(response, "TEACHER")[0])
-    student_text = _visible_text(format_schedule_pages(response, "STUDENT")[0])
 
     assert "9:00–10:00  Lesson — Student  ✅" in teacher_text
     assert "10:00–10:05  Automatic break  ⏳" in teacher_text
     assert "10:05–11:05  Break  ⏳" in teacher_text
-    assert "10:00–10:05  Teacher's automatic break  ⏳" in (student_text)
-    assert "10:00–10:05  Automatic break" not in student_text
 
 
 def test_automatic_break_local_times_disambiguate_dst_fold() -> None:
@@ -312,14 +309,14 @@ def test_automatic_breaks_paginate_without_omitting_rows() -> None:
         generated_at="2026-10-18T00:00:00+00:00",
     )
 
-    pages = format_schedule_pages(response, "STUDENT")
+    pages = format_schedule_pages(response, "TEACHER")
     visible_pages = [_visible_text(page) for page in pages]
     all_text = "\n".join(visible_pages)
 
     assert len(pages) > 1
     assert all(_utf16_length(page) <= MAX_MESSAGE_UTF16_UNITS for page in visible_pages)
     assert all(page.endswith("Timezone: UTC") for page in visible_pages)
-    assert all_text.count("Teacher's automatic break") == 160
+    assert all_text.count("Automatic break") == 160
     assert "[UPCOMING]" not in all_text
     assert "(read-only)" not in all_text
     assert "Page " not in all_text
@@ -388,14 +385,14 @@ def test_now_divider_is_only_on_current_date_and_between_status_groups() -> None
         generated_at="2026-10-19T12:00:00+00:00",
     )
 
-    text = "\n".join(format_schedule_pages(response, "STUDENT"))
+    text = "\n".join(format_schedule_pages(response, "TEACHER"))
     plain = _visible_text(text)
 
     assert plain.count("NOW") == 1
     assert plain.index("✅") < plain.index("NOW")
     assert plain.index("NOW") < plain.index("▶️")
     assert plain.index("▶️") < plain.index("⏳")
-    assert plain.index("⏳") < plain.index("Teacher's automatic break")
+    assert plain.index("⏳") < plain.index("Automatic break")
 
 
 def test_current_empty_day_omits_now_and_timezone_footer() -> None:

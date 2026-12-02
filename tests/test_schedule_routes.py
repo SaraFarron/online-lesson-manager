@@ -209,21 +209,24 @@ async def test_schedule_route_serializes_automatic_break_parent_reference(
     assert student_response.status_code == 200, student_response.text
     for response in (teacher_response, student_response):
         assert response.json()["generated_at"] == fixed_schedule_clock.isoformat()
-        automatic_break = next(
-            item
-            for item in response.json()["days"][0]["items"]
-            if item["source_kind"] == "automatic_break"
-        )
-        assert automatic_break == {
-            "source_kind": "automatic_break",
-            "source_id": str(lesson.id),
-            "event_type": "BREAK",
-            "parent_kind": "event",
-            "parent_start": "2026-10-19T09:00:00+00:00",
-            "start": "2026-10-19T10:00:00+00:00",
-            "end": "2026-10-19T10:05:00+00:00",
-            "status": "upcoming",
-        }
+    automatic_break = next(
+        item
+        for item in teacher_response.json()["days"][0]["items"]
+        if item["source_kind"] == "automatic_break"
+    )
+    assert automatic_break == {
+        "source_kind": "automatic_break",
+        "source_id": str(lesson.id),
+        "event_type": "BREAK",
+        "parent_kind": "event",
+        "parent_start": "2026-10-19T09:00:00+00:00",
+        "start": "2026-10-19T10:00:00+00:00",
+        "end": "2026-10-19T10:05:00+00:00",
+        "status": "upcoming",
+    }
+    assert [
+        item["source_kind"] for item in student_response.json()["days"][0]["items"]
+    ] == ["event"]
 
 
 async def test_invalid_recurrence_data_returns_explicit_http_error_not_partial_schedule(
