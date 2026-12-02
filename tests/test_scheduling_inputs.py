@@ -91,6 +91,10 @@ def test_schedule_date_infers_next_year_and_requires_confirmation() -> None:
         format_schedule_date_confirmation(parsed)
         == "January 2 (2036) is in the next year. Confirm this date or go back."
     )
+    assert (
+        format_schedule_date_confirmation(parsed, weekday=True)
+        == "Wed, January 2 (2036) is in the next year. Confirm this date or go back."
+    )
 
 
 def test_explicit_past_date_is_preserved_and_leap_days_are_checked() -> None:
@@ -395,4 +399,20 @@ def test_short_month_is_opt_in_for_dates_and_intervals() -> None:
             start, end, reference_date=reference_date, short_month=True
         )
         == "Oct 5 9:00 - Oct 6 10:00"
+    )
+
+
+def test_weekday_is_opt_in_for_dates_and_intervals() -> None:
+    from telegram.shared.inputs import format_human_date, format_local_interval
+
+    reference_date = date(2026, 10, 1)
+    start = datetime(2026, 10, 5, 9)
+    end = datetime(2026, 10, 6, 10)
+    assert (
+        format_human_date(start.date(), reference_date=reference_date, weekday=True)
+        == "Mon, October 5"
+    )
+    assert (
+        format_local_interval(start, end, reference_date=reference_date, weekday=True)
+        == "Mon, October 5 9:00 - Tue, October 6 10:00"
     )

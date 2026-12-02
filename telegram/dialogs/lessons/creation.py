@@ -182,6 +182,7 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
                 lesson_end,
                 data["viewer_timezone"],
                 reference_date=reference_date,
+                weekday=True,
             )
             review = f"New lesson at {interval}\nTimezone: {data['viewer_timezone']}"
         except KeyError, TypeError, ValueError:
@@ -210,7 +211,7 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
             )
             review += (
                 f"\nWeekly through "
-                f"{format_human_date(inclusive_end_date, reference_date=reference_date)} "
+                f"{format_human_date(inclusive_end_date, reference_date=reference_date, weekday=True)} "
                 f"inclusive{teacher_timezone_note}."
             )
     if data.get("custom_duration"):
@@ -264,16 +265,19 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         kind_assignee_text = "A personal lesson is assigned to you by default."
     else:
         kind_assignee_text = f"Assigned to {data.get('subject_label') or 'you'}."
+    slot_date = (
+        format_human_date(
+            date.fromisoformat(start_date), reference_date=reference_date, weekday=True
+        )
+        if start_date
+        else ""
+    )
     if data.get("slots_failed"):
         slot_prompt = "Choose retry or enter the time manually."
     elif data.get("slot_options"):
-        slot_prompt = "Choose the lesson start time."
+        slot_prompt = f"Date: {slot_date}\nChoose the lesson start time."
     elif start_date:
-        slot_prompt = (
-            "No free times on "
-            f"{format_human_date(date.fromisoformat(start_date), reference_date=reference_date)}. "
-            "Choose another date."
-        )
+        slot_prompt = f"No free times on {slot_date}. Choose another date."
     else:
         slot_prompt = ""
     return {
@@ -300,7 +304,8 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
                     date.fromisoformat(start_date),
                     inferred_year=True,
                     reference_date=reference_date,
-                )
+                ),
+                weekday=True,
             )
             if start_date
             else ""
@@ -311,7 +316,8 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
                     date.fromisoformat(cutoff_date),
                     inferred_year=True,
                     reference_date=reference_date,
-                )
+                ),
+                weekday=True,
             )
             if cutoff_date
             else ""

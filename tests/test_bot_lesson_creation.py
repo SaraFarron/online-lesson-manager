@@ -216,7 +216,7 @@ async def test_teacher_books_student_and_omits_default_duration(
         assert "Hour must be 0–23" in driver.session.last_message.text
         await driver.text("10:00")
         assert "Timezone: UTC" in driver.session.last_message.text
-        assert "New lesson at October 20" in driver.session.last_message.text
+        assert "New lesson at Tue, October 20" in driver.session.last_message.text
         assert "10:00 - 10:45" in driver.session.last_message.text
         assert "2026-10-20" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
@@ -349,16 +349,16 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         cutoff_message_id = driver.update_id + 1
         await driver.text("27/10/2026")
         assert driver.deleted_message_ids()[-1] == cutoff_message_id
-        assert "Weekly through October 27" in (driver.session.last_message.text)
+        assert "Weekly through Tue, October 27" in (driver.session.last_message.text)
         await driver.click("Change series end")
         await driver.click("Back")
-        assert "Weekly through October 27" in driver.session.last_message.text
+        assert "Weekly through Tue, October 27" in driver.session.last_message.text
         await driver.click("Change series end")
         await driver.click("No end")
         assert "Weekly recurrence with No end" in driver.session.last_message.text
         await driver.click("Change series end")
         await driver.text("27/10/2026")
-        assert "Weekly through October 27" in driver.session.last_message.text
+        assert "Weekly through Tue, October 27" in driver.session.last_message.text
         assert "Custom duration applies only to this lesson or series" in (
             driver.session.last_message.text
         )
@@ -367,12 +367,12 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         )
         await driver.click("Change duration")
         await driver.click("Use default (1 hour)")
-        assert "Weekly through October 27" in (driver.session.last_message.text)
+        assert "Weekly through Tue, October 27" in (driver.session.last_message.text)
         await driver.click("Change duration")
         await driver.click("Custom duration")
         await driver.text("45")
-        assert "Weekly through October 27" in (driver.session.last_message.text)
-        assert "New lesson at October 20" in driver.session.last_message.text
+        assert "Weekly through Tue, October 27" in (driver.session.last_message.text)
+        assert "New lesson at Tue, October 20" in driver.session.last_message.text
         assert "10:00 - 10:45" in driver.session.last_message.text
 
         await driver.click("Change date")
@@ -383,7 +383,7 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
             driver.session.last_message.text
         )
         await driver.text("05/11/2026")
-        assert "Weekly through November 5" in driver.session.last_message.text
+        assert "Weekly through Thu, November 5" in driver.session.last_message.text
         await driver.click("Create lesson")
 
         series = list((await db_session.scalars(select(RecurrentEvent))).all())
@@ -646,12 +646,12 @@ async def test_student_books_self_weekly_without_duration_or_subject_forgery(
         assert "Weekly recurrence with No end" in driver.session.last_message.text
         await driver.click("Change series end")
         await driver.text("25/10/2026")
-        assert "Weekly through October 25" in driver.session.last_message.text
+        assert "Weekly through Sun, October 25" in driver.session.last_message.text
         await driver.click("Change series end")
         await driver.click("No end")
         assert "Weekly recurrence with No end" in driver.session.last_message.text
         assert "break" not in driver.session.last_message.text.lower()
-        assert "New lesson at October 20" in driver.session.last_message.text
+        assert "New lesson at Tue, October 20" in driver.session.last_message.text
         assert "10:00 - 11:00" in driver.session.last_message.text
         await driver.click("Create lesson")
 
@@ -1110,6 +1110,7 @@ async def test_time_picker_offers_only_free_times_and_reaches_review(
     try:
         await _to_time_picker(driver)
         text = driver.session.last_message.text
+        assert "Date: Tue, October 20" in text
         assert "Choose the lesson start time." in text
         labels = _labels(driver)
         assert labels[:4] == ["09:00", "09:15", "09:30", "09:45"]
@@ -1137,7 +1138,7 @@ async def test_time_picker_offers_only_free_times_and_reaches_review(
 
         await driver.click("09:45")
         review = driver.session.last_message.text
-        assert "New lesson at October 20" in review
+        assert "New lesson at Tue, October 20" in review
         assert "9:45 - 10:45" in review
         assert "Timezone: UTC" in review
         await driver.click("Create lesson")
@@ -1197,7 +1198,7 @@ async def test_time_picker_empty_day_and_manual_fallback(
     _, driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(teacher))
     try:
         await _to_time_picker(driver, "25/10/2026")
-        assert "No free times on October 25. Choose another date." in (
+        assert "No free times on Sun, October 25. Choose another date." in (
             driver.session.last_message.text
         )
         labels = _labels(driver)

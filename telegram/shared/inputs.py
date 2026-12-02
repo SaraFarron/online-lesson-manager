@@ -123,19 +123,28 @@ def _calendar_date(year: int, month: int, day: int) -> date:
         raise ValueError("Enter a valid calendar date.") from exc
 
 
-def format_schedule_date_confirmation(parsed: ParsedScheduleDate) -> str:
-    human_date = format_human_date(parsed.value, reference_date=parsed.reference_date)
+def format_schedule_date_confirmation(
+    parsed: ParsedScheduleDate, *, weekday: bool = False
+) -> str:
+    human_date = format_human_date(
+        parsed.value, reference_date=parsed.reference_date, weekday=weekday
+    )
     if parsed.requires_confirmation:
         return f"{human_date} is in the next year. Confirm this date or go back."
     return f"Date: {human_date}"
 
 
 def format_human_date(
-    value: date, *, reference_date: date, short_month: bool = False
+    value: date,
+    *,
+    reference_date: date,
+    short_month: bool = False,
+    weekday: bool = False,
 ) -> str:
     year = f" ({value.year})" if value.year != reference_date.year else ""
     names = _SHORT_MONTH_NAMES if short_month else _MONTH_NAMES
-    return f"{names[value.month - 1]} {value.day}{year}"
+    prefix = f"{DAY_NAMES[value.weekday()]}, " if weekday else ""
+    return f"{prefix}{names[value.month - 1]} {value.day}{year}"
 
 
 def format_human_datetime(
@@ -164,16 +173,23 @@ def format_local_interval(
     *,
     reference_date: date,
     short_month: bool = False,
+    weekday: bool = False,
 ) -> str:
     start_date = format_human_date(
-        start.date(), reference_date=reference_date, short_month=short_month
+        start.date(),
+        reference_date=reference_date,
+        short_month=short_month,
+        weekday=weekday,
     )
     start_clock = f"{_format_clock(start)}{_format_fold(start)}"
     end_clock = f"{_format_clock(end)}{_format_fold(end)}"
     if start.date() == end.date():
         return f"{start_date} {start_clock} - {end_clock}"
     end_date = format_human_date(
-        end.date(), reference_date=reference_date, short_month=short_month
+        end.date(),
+        reference_date=reference_date,
+        short_month=short_month,
+        weekday=weekday,
     )
     return f"{start_date} {start_clock} - {end_date} {end_clock}"
 
@@ -199,6 +215,7 @@ def format_local_interval_in_timezone(
     *,
     reference_date: date,
     short_month: bool = False,
+    weekday: bool = False,
 ) -> str:
     zone = ZoneInfo(timezone)
     return format_local_interval(
@@ -206,6 +223,7 @@ def format_local_interval_in_timezone(
         end.astimezone(zone),
         reference_date=reference_date,
         short_month=short_month,
+        weekday=weekday,
     )
 
 
