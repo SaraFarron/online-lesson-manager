@@ -7,7 +7,14 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.widgets.input import ManagedTextInput, TextInput
-from aiogram_dialog.widgets.kbd import Button, Column, Multiselect, Row, Select
+from aiogram_dialog.widgets.kbd import (
+    Button,
+    Column,
+    Group,
+    Multiselect,
+    Row,
+    Select,
+)
 from aiogram_dialog.widgets.kbd.select import ManagedMultiselect
 from aiogram_dialog.widgets.text import Const, Format
 
@@ -18,10 +25,12 @@ from telegram.shared.command_cleanup import delete_command_message
 from telegram.shared.feedback import feedback_block
 from telegram.shared.inputs import (
     DAY_NAMES,
+    TIMEZONE_PRESETS,
     digest_clock,
     parse_clock,
     parse_integer,
     parse_timezone,
+    timezone_preset_items,
 )
 
 
@@ -45,7 +54,7 @@ TEACHER_STEPS = (
     Step(
         "timezone",
         "Timezone",
-        "Enter an IANA timezone (for example Asia/Bangkok) or confirm UTC.",
+        "Choose a timezone below, enter an IANA timezone (for example Asia/Bangkok) or confirm UTC.",
     ),
     Step("work_start", "Work starts", "Enter HH:MM, HH MM or HH/MM."),
     Step("work_end", "Work ends", "Enter a same-day time later than work starts."),
@@ -138,6 +147,8 @@ async def wizard_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         ),
         "summary": escape(summary),
         "can_disable": step.key.startswith("notification_"),
+        "is_timezone": step.key == "timezone",
+        "timezone_presets": timezone_preset_items(),
         "days": [(name, index + 1) for index, name in enumerate(DAY_NAMES)],
         "edits": [
             (item.title, str(index)) for index, item in enumerate(steps(dialog_manager))
@@ -360,6 +371,15 @@ async def use_default(
     await apply_value(manager, str(value))
 
 
+async def choose_timezone_preset(
+    _callback: CallbackQuery,
+    _widget: Select[str],
+    manager: DialogManager,
+    item: str,
+) -> None:
+    await apply_value(manager, TIMEZONE_PRESETS[int(item)][1])
+
+
 async def disable(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
@@ -478,6 +498,17 @@ def build_wizard() -> Dialog:
         Window(
             Format("{feedback}{title}\n{hint}\nCurrent/default: {value}"),
             TextInput("value", on_success=value_input),
+            Group(
+                Select(
+                    Format("{item[0]}"),
+                    id="timezone_preset",
+                    item_id_getter=lambda item: item[1],
+                    items="timezone_presets",
+                    on_click=choose_timezone_preset,
+                ),
+                width=2,
+                when="is_timezone",
+            ),
             Button(Const("Use current/default"), id="default", on_click=use_default),
             Button(
                 Const("Disable"), id="disable", on_click=disable, when="can_disable"

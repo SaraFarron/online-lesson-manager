@@ -263,6 +263,21 @@ def format_local_interval_review(
     return f"{interval}\nTimezone: {resolution.timezone}"
 
 
+TIMEZONE_PRESETS = (
+    ("London", "Europe/London"),
+    ("Belgrade", "Europe/Belgrade"),
+    ("Moscow", "Europe/Moscow"),
+    ("Krasnoyarsk", "Asia/Krasnoyarsk"),
+    ("China", "Asia/Shanghai"),
+    ("Vladivostok", "Asia/Vladivostok"),
+)
+
+
+def timezone_preset_items() -> list[tuple[str, str]]:
+    """Button label and item ID (preset index) pairs for timezone selection."""
+    return [(label, str(index)) for index, (label, _) in enumerate(TIMEZONE_PRESETS)]
+
+
 def parse_timezone(value: str) -> str:
     value = value.strip()
     try:

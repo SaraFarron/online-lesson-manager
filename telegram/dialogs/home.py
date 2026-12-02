@@ -5,7 +5,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.widgets.input import ManagedTextInput, TextInput
-from aiogram_dialog.widgets.kbd import Button, Row, SwitchTo
+from aiogram_dialog.widgets.kbd import Button, Group, Row, Select, SwitchTo
 from aiogram_dialog.widgets.text import Const, Format
 
 from telegram.api import SessionView
@@ -23,7 +23,13 @@ from telegram.dialogs.schedule.dialog import open_today, open_week
 from telegram.dialogs.student_profiles import open_teacher_student_profiles
 from telegram.invitations import create_teacher_invitation
 from telegram.shared.feedback import feedback_block
-from telegram.shared.inputs import digest_clock, format_working_days, parse_timezone
+from telegram.shared.inputs import (
+    TIMEZONE_PRESETS,
+    digest_clock,
+    format_working_days,
+    parse_timezone,
+    timezone_preset_items,
+)
 
 
 class Screens(StatesGroup):
@@ -88,6 +94,7 @@ async def screen_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         home = "\n".join(lines)
     return {
         "timezone": escape(dialog_manager.dialog_data.get("timezone", "not confirmed")),
+        "timezone_presets": timezone_preset_items(),
         "feedback": feedback_block(
             error=str(dialog_manager.dialog_data.get("error", "")),
             warning="\n".join(warnings),
@@ -116,6 +123,16 @@ async def timezone_input(
     value: str,
 ) -> None:
     manager.dialog_data.update(timezone=value, error="")
+    await manager.switch_to(Screens.details, show_mode=ShowMode.EDIT)
+
+
+async def choose_timezone_preset(
+    _callback: CallbackQuery,
+    _widget: Select[str],
+    manager: DialogManager,
+    item: str,
+) -> None:
+    manager.dialog_data.update(timezone=TIMEZONE_PRESETS[int(item)][1], error="")
     await manager.switch_to(Screens.details, show_mode=ShowMode.EDIT)
 
 
@@ -177,12 +194,25 @@ def build_dialog() -> Dialog:
             state=Screens.details,
         ),
         Window(
-            Format("{feedback}Enter an IANA timezone, for example Asia/Bangkok."),
+            Format(
+                "{feedback}Choose a timezone below or enter an IANA timezone, "
+                "for example Asia/Bangkok."
+            ),
             TextInput(
                 "timezone_input",
                 type_factory=parse_timezone,
                 on_success=timezone_input,
                 on_error=input_error,
+            ),
+            Group(
+                Select(
+                    Format("{item[0]}"),
+                    id="timezone_preset",
+                    item_id_getter=lambda item: item[1],
+                    items="timezone_presets",
+                    on_click=choose_timezone_preset,
+                ),
+                width=2,
             ),
             Button(Const("Use UTC"), id="utc", on_click=confirm_utc),
             SwitchTo(Const("Back"), id="back", state=Screens.details),

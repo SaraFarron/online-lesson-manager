@@ -15,6 +15,12 @@ from telegram.shared.inputs import parse_clock
 from tests.bot_support import BotDriver
 
 
+def _labels(driver: BotDriver) -> list[str]:
+    markup = driver.session.last_message.reply_markup
+    assert markup is not None
+    return [button.text for row in markup.inline_keyboard for button in row]
+
+
 def assert_review_keyboard(driver: BotDriver, titles: tuple[Step, ...]) -> None:
     markup = driver.session.last_message.reply_markup
     assert markup is not None
@@ -77,7 +83,9 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         await driver.click("Register as teacher")
         await driver.text("Invalid/Timezone")
         assert "valid IANA timezone" in driver.session.last_message.text
+        assert "Vladivostok" in _labels(driver)
         await driver.text("Asia/Bangkok")
+        assert "Vladivostok" not in _labels(driver)
         await driver.text("09 30")
         await driver.text("08:30")
         assert "later than work start" in driver.session.last_message.text
@@ -154,13 +162,14 @@ async def test_student_deep_link_hours_and_existing_invitation(
         first_id = driver.session.last_message.message_id
         assert "&lt;Teacher&gt;" in driver.session.last_message.text
         await driver.click("Confirm teacher")
-        await driver.text("Asia/Bangkok")
+        await driver.click("Belgrade")
         await driver.text("08/30")
         await driver.click("Hours")
         await driver.text("11")
         assert "between 1 and 10" in driver.session.last_message.text
         await driver.text("2")
         await driver.click("Disable")
+        assert "Timezone: Europe/Belgrade" in driver.session.last_message.text
         await driver.click("Timezone")
         await driver.text("UTC")
         assert "Review" in driver.session.last_message.text

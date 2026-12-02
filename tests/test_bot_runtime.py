@@ -23,11 +23,26 @@ async def test_editable_screens_and_input() -> None:
         assert "valid IANA timezone" in driver.session.last_message.text
         await driver.text("Asia/Bangkok")
         assert "Asia/Bangkok" in driver.session.last_message.text
+        await driver.click("Timezone")
+        for label in (
+            "London",
+            "Belgrade",
+            "Moscow",
+            "Krasnoyarsk",
+            "China",
+            "Vladivostok",
+            "Use UTC",
+        ):
+            assert driver.callback_data(label)
+        await driver.click("China")
+        assert "Timezone: Asia/Shanghai" in driver.session.last_message.text
+        await driver.click("Timezone")
+        await driver.text("Asia/Bangkok")
         assert driver.session.last_message.message_id == first
         assert sum(c.__api_method__ == "sendMessage" for c in driver.session.calls) == 1
         assert (
             sum(c.__api_method__ == "answerCallbackQuery" for c in driver.session.calls)
-            == 2
+            == 5
         )
     finally:
         await driver.close()
