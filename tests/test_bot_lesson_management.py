@@ -241,16 +241,14 @@ async def test_teacher_edits_one_time_lesson_after_fresh_detail_read(
         assert event.start == datetime(2026, 11, 3, 11)
         assert event.end == datetime(2026, 11, 3, 12)
         assert event.post_break_minutes == 5
-        assert "Autobreak after this lesson: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "11:00–12:00  Lesson — Alice Learner" in driver.session.last_message.text
         update = next(
             request
             for request in requests
             if request.method == "PUT" and request.url.path.endswith(str(event.id))
         )
         assert update.headers.get("if-match")
-        assert "Lesson updated." in driver.session.last_message.text
+        assert "11:00–12:00  Lesson — Alice Learner" in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -428,8 +426,10 @@ async def test_student_can_move_and_cancel_own_occurrences_without_break_details
         assert "break" not in driver.session.last_message.text.lower()
         await driver.click("Move occurrence")
         assert "break" not in driver.session.last_message.text.lower()
-        assert "(cancelled)" in driver.session.last_message.text
+        assert "<b>Mon, Nov 16</b>" in driver.session.last_message.text
 
+        await _open_list(driver, weekly=True)
+        await driver.click(_student_event_button(driver))
         await driver.click("Inspect occurrence")
         await driver.text("23/11/2026")
         await driver.text("10:00")
@@ -632,10 +632,7 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
         assert series.interval == 7
         assert len(cancellations) == 2
         assert any(item.start == datetime(2026, 11, 16, 10) for item in cancellations)
-        assert "This occurrence was cancelled." in driver.session.last_message.text
-        assert "automatic break reservation was also removed" in (
-            driver.session.last_message.text
-        )
+        assert "<b>Mon, Nov 16</b>\nNo events" in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -759,10 +756,7 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
         )
         assert replacement is not None
         assert replacement.end == datetime(2026, 11, 17, 13)
-        assert "replacement is a one-time lesson" in driver.session.last_message.text
-        assert "Autobreak after replacement lesson: 5 minutes" in (
-            driver.session.last_message.text
-        )
+        assert "12:00–13:00  Lesson — Alice Learner" in driver.session.last_message.text
         assert (
             sum(
                 request.method == "POST"
@@ -814,7 +808,7 @@ async def test_series_edit_clears_cancellations_when_recurrence_changes(
         assert series.recurrence_mode == "TEACHER_LOCAL"
         assert series.recurrence_timezone == "UTC"
         assert not list((await db_session.scalars(select(RecurrentCancels))).all())
-        assert "Lesson updated." in driver.session.last_message.text
+        assert "11:30–12:30  Lesson — Alice Learner" in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -1141,7 +1135,7 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
             2026, 11, 16, 10
         )
 
-        await driver.click("Back to list")
+        await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
         await driver.click("Inspect occurrence")
         await driver.text("23/11/2026")

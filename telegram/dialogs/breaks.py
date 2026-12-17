@@ -33,6 +33,7 @@ from telegram.api import (
     RecurrentEventWriteResult,
     SessionView,
 )
+from telegram.dialogs.schedule.dialog import open_schedule_week
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import (
     delete_accepted_date_message,
@@ -1408,9 +1409,23 @@ async def _send_write(
         error="",
     )
     if is_edit:
-        await _refresh_detail(callback, manager)
+        resolution = LocalIntervalResolution.model_validate(data["resolution"])
+        await _return_to_schedule(
+            callback, manager, _viewer_day(manager, resolution.start.utc)
+        )
     else:
         await _load_page(callback, manager, int(data["skip"]))
+
+
+async def _return_to_schedule(
+    callback: CallbackQuery, manager: DialogManager, day: date
+) -> None:
+    await manager.done(show_mode=ShowMode.EDIT)
+    await open_schedule_week(callback, manager, day)
+
+
+def _viewer_day(manager: DialogManager, value: datetime) -> date:
+    return value.astimezone(ZoneInfo(manager.dialog_data["viewer_timezone"])).date()
 
 
 def _store_preview(
@@ -1646,35 +1661,6 @@ async def reload_state(
     )
     await manager.switch_to(BreakScreens.detail, show_mode=ShowMode.EDIT)
 
-
-async def _refresh_detail(callback: CallbackQuery, manager: DialogManager) -> None:
-    if callback.message is None:
-        raise ValueError("Break management requires a private chat")
-    data = manager.dialog_data
-    try:
-        refreshed = await backend(manager).read_management_detail(
-            callback.from_user.id,
-            callback.message.chat.id,
-            _resource(manager),
-            _detail(manager).id,
-        )
-    except (BackendError, BackendUnavailable) as exc:
-        data.update(
-            needs_reload=True,
-            operation="update",
-            error=str(exc),
-            warning="The break was saved, but fresh details could not be loaded.",
-            notice="",
-        )
-    else:
-        data.update(
-            detail=refreshed.model_dump(mode="json"),
-            needs_reload=False,
-            outcome_unknown=False,
-            operation=None,
-            error="",
-            warning="",
-        )
     await manager.switch_to(BreakScreens.detail, show_mode=ShowMode.EDIT)
 
 

@@ -1005,8 +1005,10 @@ async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
             and request.url.path == f"/api/v1/recurrent-breaks/{existing.id}"
         )
         assert update_request.headers.get("if-match")
-        assert "Break updated." in driver.session.last_message.text
+        assert "11:00–11:30  Break" in driver.session.last_message.text
 
+        await _open_break_list(driver, weekly=True)
+        await driver.click(next(label for label in _labels(driver) if "Nov 5" in label))
         await driver.click("Delete break")
         exists = await db_session.execute(
             select(RecurrentEvent.id).where(RecurrentEvent.id == existing.id)
@@ -1901,7 +1903,7 @@ async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
         )
 
         before = len([r for r in requests if "available-start-times" in r.url.path])
-        await driver.click("Back to list")
+        await _open_break_list(driver, weekly=True)
         legacy_label = next(label for label in _labels(driver) if "Nov 5" in label)
         await driver.click(legacy_label)
         await driver.click("Edit break")

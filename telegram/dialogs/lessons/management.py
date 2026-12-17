@@ -28,6 +28,7 @@ from telegram.api import (
     SessionView,
 )
 from telegram.api.messages import student_safe_error
+from telegram.dialogs.schedule.dialog import open_schedule_week
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import (
     delete_accepted_date_message,
@@ -1114,6 +1115,7 @@ async def confirm_action(
     if data.get("submitting"):
         return
     data.update(submitting=True, error="")
+    redirect_day: date | None = None
     try:
         if action == "delete":
             await backend(manager).delete_management_event(
@@ -1143,26 +1145,9 @@ async def confirm_action(
                     occurrence_end=occurrence.end,
                 ),
             )
-            await _refresh_after_occurrence_action(
-                callback,
-                manager,
-                occurrence.start,
-                (
-                    "This occurrence was cancelled."
-                    + (
-                        " "
-                        + (
-                            "Its automatic break reservation was also removed."
-                            if detail.post_break_minutes > 0
-                            else "No automatic break was reserved after it."
-                        )
-                        if _shows_breaks(data)
-                        else ""
-                    )
-                ),
-            )
-            return
-        raise ValueError("Unknown confirmation action")
+            redirect_day = _viewer_day(manager, occurrence.start)
+        else:
+            raise ValueError("Unknown confirmation action")
     except BackendOutcomeUnknown as exc:
         data.update(
             submitting=False,
@@ -1185,6 +1170,9 @@ async def confirm_action(
         data.update(submitting=False, error=str(exc), notice="")
     except (ValidationError, ValueError, OverflowError) as exc:
         data.update(submitting=False, error=str(exc), notice="")
+    if redirect_day is not None:
+        await _return_to_schedule(callback, manager, redirect_day)
+        return
     await manager.show(show_mode=ShowMode.EDIT)
 
 
@@ -1203,6 +1191,7 @@ async def submit_review(
     detail = _detail(manager)
     action = data.get("date_action")
     data.update(submitting=True, error="", notice="")
+    redirect_day: date | None = None
     try:
         client = backend(manager)
         if action == "move":
@@ -1223,71 +1212,54 @@ async def submit_review(
                     replacement_end=end,
                 ),
             )
-            await _refresh_after_occurrence_action(
-                callback,
-                manager,
-                occurrence.start,
-                (
-                    "The occurrence was moved; its replacement is a one-time lesson."
-                    + (
-                        " "
-                        + _automatic_break_text(
-                            detail.post_break_minutes,
-                            relation="replacement lesson",
-                        )
-                        if _shows_breaks(data)
-                        else ""
-                    )
-                ),
-            )
-            return
-
-        start, end = _resolved_interval(data["resolution"], _duration_seconds(detail))
-        payload: EventUpdatePayload
-        if detail.is_recurrent:
-            assert detail.interval is not None
-            payload = RecurrentEventUpdatePayload(
-                start=start,
-                end=end,
-                user_id=detail.user_id,
-                interval=detail.interval,
-                interval_end=(
-                    datetime.fromisoformat(data["interval_end"])
-                    if data.get("interval_end") is not None
-                    else None
-                ),
-                event_type="LESSON",
-            )
-            await client.write_management_event(
-                "PUT",
-                "recurrent-lessons",
-                callback.from_user.id,
-                callback.message.chat.id,
-                payload,
-                RecurrentEventWriteResult,
-                event_id=detail.id,
-                revision=detail.revision,
-            )
+            redirect_day = _viewer_day(manager, occurrence.start)
         else:
-            payload = EventUpdatePayload(
-                start=start,
-                end=end,
-                user_id=detail.user_id,
-                event_type="LESSON",
+            start, end = _resolved_interval(
+                data["resolution"], _duration_seconds(detail)
             )
-            await client.write_management_event(
-                "PUT",
-                "lessons",
-                callback.from_user.id,
-                callback.message.chat.id,
-                payload,
-                EventWriteResult,
-                event_id=detail.id,
-                revision=detail.revision,
-            )
-        data.update(submitting=False, operation="update", notice="Lesson updated.")
-        await _refresh_detail_after_write(callback, manager)
-        return
+            payload: EventUpdatePayload
+            if detail.is_recurrent:
+                assert detail.interval is not None
+                payload = RecurrentEventUpdatePayload(
+                    start=start,
+                    end=end,
+                    user_id=detail.user_id,
+                    interval=detail.interval,
+                    interval_end=(
+                        datetime.fromisoformat(data["interval_end"])
+                        if data.get("interval_end") is not None
+                        else None
+                    ),
+                    event_type="LESSON",
+                )
+                await client.write_management_event(
+                    "PUT",
+                    "recurrent-lessons",
+                    callback.from_user.id,
+                    callback.message.chat.id,
+                    payload,
+                    RecurrentEventWriteResult,
+                    event_id=detail.id,
+                    revision=detail.revision,
+                )
+            else:
+                payload = EventUpdatePayload(
+                    start=start,
+                    end=end,
+                    user_id=detail.user_id,
+                    event_type="LESSON",
+                )
+                await client.write_management_event(
+                    "PUT",
+                    "lessons",
+                    callback.from_user.id,
+                    callback.message.chat.id,
+                    payload,
+                    EventWriteResult,
+                    event_id=detail.id,
+                    revision=detail.revision,
+                )
+            redirect_day = _viewer_day(manager, start)
     except BackendOutcomeUnknown as exc:
         data.update(
             submitting=False,
@@ -1311,80 +1283,21 @@ async def submit_review(
         data.update(submitting=False, error=str(exc), notice="")
     except (ValidationError, ValueError, OverflowError) as exc:
         data.update(submitting=False, error=str(exc), notice="")
+    if redirect_day is not None:
+        await _return_to_schedule(callback, manager, redirect_day)
+        return
     await manager.show(show_mode=ShowMode.EDIT)
 
 
-async def _refresh_detail_after_write(
-    callback: CallbackQuery, manager: DialogManager
-) -> None:
-    data = manager.dialog_data
-    if callback.message is None:
-        raise ValueError("Event management requires a private chat")
-    try:
-        detail = await backend(manager).read_management_detail(
-            callback.from_user.id,
-            callback.message.chat.id,
-            _resource(manager),
-            _detail(manager).id,
-        )
-    except (BackendError, BackendUnavailable) as exc:
-        data.update(
-            submitting=False,
-            needs_reload=True,
-            error=str(exc),
-            warning="The write succeeded, but fresh details could not be loaded.",
-            notice="",
-        )
-    else:
-        data.update(
-            detail=detail.model_dump(mode="json"),
-            cancel_skip=0,
-            submitting=False,
-            needs_reload=False,
-            outcome_unknown=False,
-            operation=None,
-            error="",
-            warning="",
-        )
-    await manager.switch_to(LessonManagementScreens.detail, show_mode=ShowMode.EDIT)
+def _viewer_day(manager: DialogManager, value: datetime) -> date:
+    return value.astimezone(ZoneInfo(manager.dialog_data["viewer_timezone"])).date()
 
 
-async def _refresh_after_occurrence_action(
-    callback: CallbackQuery,
-    manager: DialogManager,
-    occurrence_start: datetime,
-    notice: str,
+async def _return_to_schedule(
+    callback: CallbackQuery, manager: DialogManager, day: date
 ) -> None:
-    data = manager.dialog_data
-    if callback.message is None:
-        raise ValueError("Event management requires a private chat")
-    data.update(submitting=False, operation=None)
-    try:
-        refreshed = await backend(manager).read_management_detail(
-            callback.from_user.id,
-            callback.message.chat.id,
-            _resource(manager),
-            _detail(manager).id,
-            occurrence_start=occurrence_start,
-        )
-    except (BackendError, BackendUnavailable) as exc:
-        data.update(
-            needs_reload=True,
-            error=str(exc),
-            warning=f"{notice} Fresh series details could not be loaded.",
-            notice="",
-        )
-    else:
-        data.update(
-            detail=refreshed.model_dump(mode="json"),
-            cancel_skip=0,
-            needs_reload=False,
-            outcome_unknown=False,
-            error="",
-            warning="",
-            notice=notice,
-        )
-    await manager.switch_to(LessonManagementScreens.detail, show_mode=ShowMode.EDIT)
+    await manager.done(show_mode=ShowMode.EDIT)
+    await open_schedule_week(callback, manager, day)
 
 
 async def reload_management_state(
