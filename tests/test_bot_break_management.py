@@ -19,7 +19,7 @@ from telegram.api import (
     EventWriteResult,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
+from tests.bot_support import BotDriver, pick_weekday_start
 
 _TELEGRAM_IDS = count(5_500_000_000, 2)
 
@@ -241,6 +241,10 @@ async def _open_break_list(driver: BotDriver, *, weekly: bool = False) -> None:
     assert "Showing " not in driver.session.last_message.text
 
 
+def _parse_day(value: str) -> date:
+    return datetime.strptime(value, "%d/%m/%Y").date()
+
+
 async def _enter_break(
     driver: BotDriver,
     *,
@@ -254,10 +258,13 @@ async def _enter_break(
     screen_message_id = driver.session.last_message.message_id
     assert "Timezone:" not in driver.session.last_message.text
     assert "Asia/Bangkok" not in driver.session.last_message.text
-    start_message_id = driver.update_id + 1
-    await driver.text(start_date)
-    assert driver.deleted_message_ids()[-1] == start_message_id
-    assert driver.deleted_message_ids().count(start_message_id) == 1
+    if driver.add_break_label == "Recurring break":
+        await pick_weekday_start(driver, _parse_day(start_date))
+    else:
+        start_message_id = driver.update_id + 1
+        await driver.text(start_date)
+        assert driver.deleted_message_ids()[-1] == start_message_id
+        assert driver.deleted_message_ids().count(start_message_id) == 1
     assert driver.session.last_message.message_id == screen_message_id
     await driver.click("Enter time manually")
     start_time_message_id = driver.update_id + 1
@@ -1143,7 +1150,7 @@ async def test_new_start_after_finite_cutoff_blocks_save_until_cutoff_is_fixed(
         await driver.click(_event_button(driver))
         await driver.click("Edit break")
         await driver.click("Change date")
-        await driver.text("02/12/2030")
+        await pick_weekday_start(driver, date(2030, 12, 2))
         assert "no longer includes the first break" in driver.session.last_message.text
         markup = driver.session.last_message.reply_markup
         assert markup is not None
@@ -1296,13 +1303,8 @@ async def test_legacy_recurrent_break_edit_preserves_interval_timezone_and_cutof
         await driver.click(_event_button(driver))
         await driver.click("Edit break")
         await driver.click("Change date")
-        start_message_id = driver.update_id + 1
         new_start_day = original_day + timedelta(days=1)
-        await driver.text(
-            f"{new_start_day.day:02}/{new_start_day.month:02}/{new_start_day.year}"
-        )
-        assert driver.deleted_message_ids()[-1] == start_message_id
-        assert driver.deleted_message_ids().count(start_message_id) == 1
+        await pick_weekday_start(driver, new_start_day)
         assert "16:00 - 16:30" in driver.session.last_message.text
 
         await driver.click("Change series end")

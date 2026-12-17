@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from itertools import count
 from types import SimpleNamespace
 from uuid import uuid4
@@ -22,7 +22,7 @@ from backend.schedule.router import get_schedule_clock
 from telegram.api import BackendClient, BackendUnavailable
 from telegram.dialogs.lessons.creation import submit_lesson
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
+from tests.bot_support import BotDriver, pick_weekday_start
 
 _TELEGRAM_IDS = count(5_200_000_000, 2)
 
@@ -330,9 +330,7 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         assert "Selected duration: 45 minutes." in driver.session.last_message.text
         assert "Timezone:" not in driver.session.last_message.text
         assert "UTC" not in driver.session.last_message.text
-        start_message_id = driver.update_id + 1
-        await driver.text("20/10/2026")
-        assert driver.deleted_message_ids()[-1] == start_message_id
+        await pick_weekday_start(driver, date(2026, 10, 20))
         await driver.click("Enter time manually")
         await driver.text("10:00")
         assert "Weekly recurrence with No end" in driver.session.last_message.text
@@ -376,7 +374,7 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         assert "10:00 - 10:45" in driver.session.last_message.text
 
         await driver.click("Change date")
-        await driver.text("29/10/2026")
+        await pick_weekday_start(driver, date(2026, 10, 29))
         await driver.click("Enter time manually")
         await driver.text("10:00")
         assert "does not include the new first lesson" in (
@@ -427,7 +425,7 @@ async def test_teacher_books_student_weekly_with_no_end_by_default(
         await driver.click("Change assignee")
         await driver.click("Alice Learner")
         await driver.click("Weekly")
-        await driver.text("20/10/2026")
+        await pick_weekday_start(driver, date(2026, 10, 20))
         await driver.click("Enter time manually")
         time_message_id = driver.update_id + 1
         screen_message_id = driver.session.last_message.message_id
@@ -640,7 +638,7 @@ async def test_student_books_self_weekly_without_duration_or_subject_forgery(
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
         ]
-        await driver.text("20/10/2026")
+        await pick_weekday_start(driver, date(2026, 10, 20))
         await driver.click("Enter time manually")
         await driver.text("10:00")
         assert "Weekly recurrence with No end" in driver.session.last_message.text
@@ -743,7 +741,7 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
         await driver.text("/start")
         await driver.click("Add lesson")
         await driver.click("Weekly")
-        await driver.text("20/10/2026")
+        await pick_weekday_start(driver, date(2026, 10, 20))
         await driver.click("Enter time manually")
         await driver.text("17:30")
         review_message_id = driver.session.last_message.message_id

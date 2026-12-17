@@ -33,6 +33,7 @@ from telegram.shared.date_cleanup import (
 )
 from telegram.shared.feedback import feedback_block
 from telegram.shared.inputs import (
+    WEEKDAY_CHOICES,
     ParsedScheduleDate,
     combine_schedule_date_time,
     format_duration,
@@ -40,6 +41,7 @@ from telegram.shared.inputs import (
     format_local_interval_in_timezone,
     format_local_interval_review,
     format_schedule_date_confirmation,
+    next_weekday_strictly_after,
     parse_integer,
     parse_schedule_date,
     parse_schedule_time,
@@ -65,6 +67,7 @@ class LessonScreens(StatesGroup):
     duration = State()
     duration_input = State()
     start_date = State()
+    weekday = State()
     confirm_start_date = State()
     start_time = State()
     manual_time = State()
@@ -456,9 +459,16 @@ async def choose_weekly(
     await _choose_kind(manager, "weekly")
 
 
+def _start_date_state(manager: DialogManager) -> State:
+    # Weekly lessons pick a weekday; one-time lessons type a date.
+    if manager.dialog_data.get("kind") == "weekly":
+        return LessonScreens.weekday
+    return LessonScreens.start_date
+
+
 async def _choose_kind(manager: DialogManager, kind: str) -> None:
     manager.dialog_data.update(kind=kind, error="")
-    await manager.switch_to(LessonScreens.start_date, show_mode=ShowMode.EDIT)
+    await manager.switch_to(_start_date_state(manager), show_mode=ShowMode.EDIT)
 
 
 async def use_default_duration(
@@ -510,8 +520,28 @@ async def cancel_duration_edit(
 
 async def _return_from_duration_edit(manager: DialogManager) -> None:
     return_to = manager.dialog_data.pop("duration_return_state", "start_date")
-    state = LessonScreens.review if return_to == "review" else LessonScreens.start_date
+    state = (
+        LessonScreens.review if return_to == "review" else _start_date_state(manager)
+    )
     await manager.switch_to(state, show_mode=ShowMode.EDIT)
+
+
+async def select_weekday(
+    callback: CallbackQuery,
+    _widget: Select[str],
+    manager: DialogManager,
+    item: str,
+) -> None:
+    if callback.message is None:
+        raise ValueError("Lesson creation requires a private chat")
+    today = datetime.now(ZoneInfo(manager.dialog_data["viewer_timezone"])).date()
+    start = next_weekday_strictly_after(today, int(item))
+    manager.dialog_data.update(
+        start_date=start.isoformat(),
+        resolution=None,
+        error="",
+    )
+    await _open_time_picker(manager, callback.from_user.id, callback.message.chat.id)
 
 
 async def start_date_input(
@@ -787,7 +817,7 @@ async def edit_start_date(
         resolution=None,
         error="",
     )
-    await manager.switch_to(LessonScreens.start_date, show_mode=ShowMode.EDIT)
+    await manager.switch_to(_start_date_state(manager), show_mode=ShowMode.EDIT)
 
 
 async def edit_subject(
@@ -1175,6 +1205,30 @@ def build_lesson_dialog() -> Dialog:
             ),
             Button(Const("Cancel"), id="cancel", on_click=return_home),
             state=LessonScreens.start_date,
+        ),
+        Window(
+            Format(
+                "{feedback}{duration_summary}\n"
+                "Choose the weekday for this weekly lesson. A lesson on today's "
+                "weekday starts next week."
+            ),
+            Column(
+                Select(
+                    Format("{item[0]}"),
+                    id="weekday",
+                    item_id_getter=lambda item: item[1],
+                    items=WEEKDAY_CHOICES,
+                    on_click=select_weekday,
+                )
+            ),
+            Button(
+                Const("Change duration"),
+                id="edit_duration",
+                on_click=edit_duration_from_start_date,
+                when="can_edit_duration",
+            ),
+            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            state=LessonScreens.weekday,
         ),
         Window(
             Format(

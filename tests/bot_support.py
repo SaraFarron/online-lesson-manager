@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from typing import Any
 
@@ -16,6 +16,8 @@ from aiogram.types import (
     Update,
     User,
 )
+
+from telegram.shared.inputs import DAY_NAMES
 
 
 class _VisibleTextParser(HTMLParser):
@@ -266,3 +268,45 @@ class BotDriver:
         await self.bot.session.close()
         await self.dispatcher.storage.close()
         await self.dispatcher.fsm.events_isolation.close()
+
+
+_pinned_bot_now: list[datetime] = []
+
+
+class _BotNowMeta(type):
+    # Keep isinstance(value, datetime) checks in dialog code truthful for real values.
+    def __instancecheck__(cls, instance: object) -> bool:
+        return isinstance(instance, datetime)
+
+    def __subclasscheck__(cls, subclass: type) -> bool:
+        return issubclass(subclass, datetime)
+
+
+class _BotNowDatetime(datetime, metaclass=_BotNowMeta):
+    @classmethod
+    def now(cls, tz: Any = None) -> datetime:
+        if not _pinned_bot_now:
+            return super().now(tz)
+        value = _pinned_bot_now[0]
+        return value.astimezone(tz) if tz is not None else value
+
+
+def pin_bot_weekday_clock(day: date) -> None:
+    """Pin the bot's "today" to the day before ``day`` (noon UTC)."""
+    _pinned_bot_now[:] = [
+        datetime(day.year, day.month, day.day, 12, tzinfo=UTC) - timedelta(days=1)
+    ]
+
+
+def unpin_bot_weekday_clock() -> None:
+    _pinned_bot_now.clear()
+
+
+async def pick_weekday_start(driver: BotDriver, day: date) -> None:
+    """Click ``day``'s weekday after pinning the bot's "today" the day before.
+
+    The weekday picker returns the next matching date strictly after today,
+    so this lands exactly on ``day`` regardless of the real clock.
+    """
+    pin_bot_weekday_clock(day)
+    await driver.click(DAY_NAMES[day.weekday()])

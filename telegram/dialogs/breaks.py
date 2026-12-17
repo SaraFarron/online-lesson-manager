@@ -40,12 +40,14 @@ from telegram.shared.date_cleanup import (
 )
 from telegram.shared.feedback import feedback_block
 from telegram.shared.inputs import (
+    WEEKDAY_CHOICES,
     ParsedScheduleDate,
     combine_schedule_date_time,
     format_duration,
     format_human_date,
     format_local_interval_in_timezone,
     format_schedule_date_confirmation,
+    next_weekday_strictly_after,
     parse_schedule_date,
     parse_schedule_time,
 )
@@ -82,6 +84,7 @@ class BreakScreens(StatesGroup):
     add_kind = State()
     detail = State()
     start_date = State()
+    weekday = State()
     confirm_start_date = State()
     start_time = State()
     manual_start_time = State()
@@ -359,7 +362,31 @@ async def begin_create(
     )
     reset_slot_step(manager.dialog_data)
     clear_slots(manager.dialog_data)
-    await manager.switch_to(BreakScreens.start_date, show_mode=ShowMode.EDIT)
+    await manager.switch_to(_start_date_state(manager), show_mode=ShowMode.EDIT)
+
+
+def _start_date_state(manager: DialogManager) -> State:
+    # Weekly breaks pick a weekday; one-time breaks type a date.
+    if manager.dialog_data.get("kind") == "weekly":
+        return BreakScreens.weekday
+    return BreakScreens.start_date
+
+
+async def select_weekday(
+    callback: CallbackQuery,
+    _widget: Select[str],
+    manager: DialogManager,
+    item: str,
+) -> None:
+    if callback.message is None:
+        raise ValueError("Break management requires a private chat")
+    today = datetime.now(ZoneInfo(manager.dialog_data["viewer_timezone"])).date()
+    manager.dialog_data.update(
+        pending_start_date=next_weekday_strictly_after(today, int(item)).isoformat(),
+        start_date_confirmation="",
+        error="",
+    )
+    await _accept_start_date(callback.from_user.id, callback.message.chat.id, manager)
 
 
 async def start_date_input(
@@ -474,7 +501,7 @@ async def change_start_date(
         )
     data.update(pending_start_date=None, error="")
     data["notice"] = ""
-    await manager.switch_to(BreakScreens.start_date, show_mode=ShowMode.EDIT)
+    await manager.switch_to(_start_date_state(manager), show_mode=ShowMode.EDIT)
 
 
 async def change_start_time(
@@ -515,7 +542,7 @@ async def edit_start_date(
 ) -> None:
     _begin_field_edit(manager, "start_date")
     manager.dialog_data["pending_start_date"] = None
-    await manager.switch_to(BreakScreens.start_date, show_mode=ShowMode.EDIT)
+    await manager.switch_to(_start_date_state(manager), show_mode=ShowMode.EDIT)
 
 
 async def edit_start_time(
@@ -1848,6 +1875,29 @@ def build_break_dialog() -> Dialog:
             ),
             Button(Const("Back to list"), id="list", on_click=back_to_list),
             state=BreakScreens.detail,
+        ),
+        Window(
+            Format(
+                "{feedback}Choose the weekday for this weekly break. A break on "
+                "today's weekday starts next week."
+            ),
+            Column(
+                Select(
+                    Format("{item[0]}"),
+                    id="weekday",
+                    item_id_getter=lambda item: item[1],
+                    items=WEEKDAY_CHOICES,
+                    on_click=select_weekday,
+                )
+            ),
+            Button(
+                Const("Back"),
+                id="back",
+                on_click=back_from_field_edit,
+                when="has_field_snapshot",
+            ),
+            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            state=BreakScreens.weekday,
         ),
         Window(
             Format(

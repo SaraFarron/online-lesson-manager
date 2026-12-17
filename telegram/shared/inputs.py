@@ -330,3 +330,18 @@ def digest_clock(value: int | None) -> str:
     if value is None:
         return "off"
     return f"{value // 60:02d}:{value % 60:02d}"
+
+
+def next_weekday_strictly_after(today: date, weekday: int) -> date:
+    """Return the closest date after ``today`` whose ``weekday()`` matches.
+
+    A matching ``today`` yields the same weekday one week later.
+    """
+    delta = (weekday - today.weekday()) % 7 or 7
+    return today + timedelta(days=delta)
+
+
+# (label, callback id) pairs for a weekday picker; the id is ``date.weekday()``.
+WEEKDAY_CHOICES: tuple[tuple[str, str], ...] = tuple(
+    (name, str(index)) for index, name in enumerate(DAY_NAMES)
+)

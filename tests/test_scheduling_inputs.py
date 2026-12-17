@@ -21,6 +21,7 @@ from telegram.shared.inputs import (
     format_local_interval_review,
     format_schedule_date_confirmation,
     format_working_days,
+    next_weekday_strictly_after,
     parse_schedule_date,
     parse_schedule_time,
 )
@@ -416,3 +417,19 @@ def test_weekday_is_opt_in_for_dates_and_intervals() -> None:
         format_local_interval(start, end, reference_date=reference_date, weekday=True)
         == "Mon, October 5 9:00 - Tue, October 6 10:00"
     )
+
+
+@pytest.mark.parametrize(
+    ("today", "weekday", "expected"),
+    [
+        (date(2026, 11, 2), 0, date(2026, 11, 9)),  # Monday today -> next Monday
+        (date(2026, 11, 2), 2, date(2026, 11, 4)),  # Monday today -> Wednesday
+        (date(2026, 11, 6), 0, date(2026, 11, 9)),  # Friday today -> next Monday
+        (date(2026, 11, 6), 5, date(2026, 11, 7)),  # Friday today -> Saturday
+        (date(2026, 11, 8), 6, date(2026, 11, 15)),  # Sunday today -> next Sunday
+    ],
+)
+def test_next_weekday_strictly_after_wraps_week_end(
+    today: date, weekday: int, expected: date
+) -> None:
+    assert next_weekday_strictly_after(today, weekday) == expected

@@ -18,6 +18,22 @@ from backend.telegram.config import TelegramConfig
 from backend.telegram.dependencies import get_telegram_settings
 
 
+@pytest.fixture(autouse=True)
+def _bot_weekday_picker_clock(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    # Tests pin the bot's "today" via tests.bot_support.pick_weekday_start;
+    # unpinned calls keep the real clock.
+    from telegram.dialogs import breaks as break_dialogs
+    from telegram.dialogs.lessons import creation as lesson_creation
+    from tests.bot_support import _BotNowDatetime, unpin_bot_weekday_clock
+
+    for module in (lesson_creation, break_dialogs):
+        monkeypatch.setattr(module, "datetime", _BotNowDatetime)
+    try:
+        yield
+    finally:
+        unpin_bot_weekday_clock()
+
+
 @pytest.fixture
 def bot_service_key() -> Generator[str]:
     key = "test-service-key-for-bot-client-32-characters"
