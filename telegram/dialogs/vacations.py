@@ -104,10 +104,13 @@ def _format_date(value: date, timezone: str) -> str:
     )
 
 
-def _vacation_label(item: EventManagementItem, timezone: str) -> str:
+def _vacation_label(item: EventManagementItem, timezone: str, viewer_id: str) -> str:
     first = item.start.astimezone(ZoneInfo(timezone)).date()
     last = _inclusive_end_date(item.end, timezone)
-    return f"{item.subject_label} · {_format_date(first, timezone)} – {_format_date(last, timezone)}"
+    dates = f"{_format_date(first, timezone)} – {_format_date(last, timezone)}"
+    if str(item.user_id) == viewer_id:
+        return dates
+    return f"{item.subject_label} · {dates}"
 
 
 def _parse_local_date(manager: DialogManager, value: str) -> ParsedScheduleDate:
@@ -908,7 +911,10 @@ async def list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     total = int(data.get("total", 0))
     return {
         "events": [
-            (_vacation_label(item, data["viewer_timezone"]), str(item.id))
+            (
+                _vacation_label(item, data["viewer_timezone"], data["account_id"]),
+                str(item.id),
+            )
             for item in items
         ],
         "empty_state": "No vacations." if total == 0 else "",
