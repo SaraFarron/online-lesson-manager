@@ -1113,6 +1113,63 @@ async def test_vacations_block_applicable_one_offs_but_not_recurring_events(
     assert vacation_update.status_code == 200, vacation_update.text
 
 
+async def test_student_vacation_may_overlap_teacher_vacation_only(
+    client: AsyncClient,
+    db_session: AsyncSession,  # noqa: ARG001
+) -> None:
+    teacher_id, teacher_token, students = await _teacher_and_students(
+        client, "vacation-overlap"
+    )
+    student_id, student_token = students[0]
+    teacher_headers = _headers(teacher_token)
+    student_headers = _headers(student_token)
+    teacher_vacation = await client.post(
+        "/api/v1/vacations/",
+        headers=teacher_headers,
+        json={
+            "start": "2026-12-01T09:00:00Z",
+            "end": "2026-12-01T10:00:00Z",
+            "user_id": teacher_id,
+        },
+    )
+    assert teacher_vacation.status_code == 201, teacher_vacation.text
+
+    student_overlapping_teacher = await client.post(
+        "/api/v1/vacations/",
+        headers=student_headers,
+        json={
+            "start": "2026-12-01T09:30:00Z",
+            "end": "2026-12-01T10:30:00Z",
+            "user_id": student_id,
+        },
+    )
+    assert student_overlapping_teacher.status_code == 201, (
+        student_overlapping_teacher.text
+    )
+
+    student_overlapping_own = await client.post(
+        "/api/v1/vacations/",
+        headers=student_headers,
+        json={
+            "start": "2026-12-01T10:00:00Z",
+            "end": "2026-12-01T11:00:00Z",
+            "user_id": student_id,
+        },
+    )
+    assert student_overlapping_own.status_code == 422, student_overlapping_own.text
+
+    teacher_overlapping_own = await client.post(
+        "/api/v1/vacations/",
+        headers=teacher_headers,
+        json={
+            "start": "2026-12-01T09:30:00Z",
+            "end": "2026-12-01T10:30:00Z",
+            "user_id": teacher_id,
+        },
+    )
+    assert teacher_overlapping_own.status_code == 422, teacher_overlapping_own.text
+
+
 async def test_one_off_break_preview_and_confirmed_update_displace_lessons(
     client: AsyncClient,
     db_session: AsyncSession,

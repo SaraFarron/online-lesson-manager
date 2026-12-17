@@ -63,6 +63,7 @@ async def validate_schedule_change(
     lesson_preferences: TeacherBookingPreferences | None = None,
     teacher_timezone: str | None = None,
     post_break_minutes: int | None = None,
+    actor_is_student: bool = False,
 ) -> list[Occurrence]:
     event_type = await _event_type(session, data, expected_event_type, exclude_event_id)
     if event_type == EventType.LESSON and (
@@ -157,6 +158,7 @@ async def validate_schedule_change(
         exclude_event_id=exclude_event_id,
         confirm_displacement=confirm_displacement,
         displacement_token=displacement_token,
+        actor_is_student=actor_is_student,
     )
 
 
@@ -199,6 +201,7 @@ def evaluate_schedule_candidates(
     exclude_event_id: UUID | None = None,
     confirm_displacement: bool = False,
     displacement_token: str | None = None,
+    actor_is_student: bool = False,
 ) -> list[Occurrence]:
     """Apply the shared write rules to candidates against loaded occurrences.
 
@@ -234,10 +237,16 @@ def evaluate_schedule_candidates(
                 if occurrence.source.event_type == EventType.VACATION
             ],
         )
+        student_vacation = event_type == EventType.VACATION and actor_is_student
         applicable_vacation_overlaps = [
             occurrence
             for occurrence in vacation_overlaps
-            if _vacation_applies(occurrence, data.user_id, teacher_id)
+            if _vacation_applies(
+                occurrence,
+                data.user_id,
+                teacher_id,
+                student_vacation=student_vacation,
+            )
         ]
         if applicable_vacation_overlaps:
             raise ValidationError("Event overlaps an applicable vacation")
@@ -511,7 +520,17 @@ def _validate_recurrence_horizon(start: datetime, cutoff: datetime) -> None:
         raise ValidationError("Recurring event cutoff cannot exceed 10 years")
 
 
-def _vacation_applies(vacation: Occurrence, user_id: UUID, teacher_id: UUID) -> bool:
+def _vacation_applies(
+    vacation: Occurrence,
+    user_id: UUID,
+    teacher_id: UUID,
+    *,
+    student_vacation: bool = False,
+) -> bool:
+    # A student's vacation may overlap the teacher's vacation, so only the
+    # student's own vacations block it.
+    if student_vacation:
+        return vacation.source.user_id == user_id
     return vacation.source.user_id in {teacher_id, user_id}
 
 

@@ -92,6 +92,7 @@ async def create_event_in_transaction(
         teacher_profile=teacher_profile,
         teacher_timezone=teacher_timezone,
         post_break_minutes=saved_post_break_minutes,
+        actor_is_student=actor is not None and actor.role == Roles.STUDENT,
     )
     await apply_displacements(session, displaced, teacher_id)
 
@@ -198,6 +199,7 @@ async def _update_event(
         teacher_profile=teacher_profile,
         teacher_timezone=teacher_timezone,
         post_break_minutes=event.post_break_minutes,
+        actor_is_student=actor is not None and actor.role == Roles.STUDENT,
     )
     await apply_displacements(session, displaced, teacher_id)
 

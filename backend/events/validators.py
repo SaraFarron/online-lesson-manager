@@ -91,6 +91,7 @@ class NoConflictValidation:
         lesson_preferences: TeacherBookingPreferences | None = None,
         teacher_timezone: str | None = None,
         post_break_minutes: int | None = None,
+        actor_is_student: bool = False,
     ) -> list[Occurrence]:
         return await validate_schedule_change(
             session,
@@ -106,6 +107,7 @@ class NoConflictValidation:
             lesson_preferences=lesson_preferences,
             teacher_timezone=teacher_timezone,
             post_break_minutes=post_break_minutes,
+            actor_is_student=actor_is_student,
         )
 
 
@@ -138,6 +140,7 @@ class EventValidator:
         teacher_profile: TeacherBookingPreferences | None = None,
         teacher_timezone: str | None = None,
         post_break_minutes: int | None = None,
+        actor_is_student: bool = False,
     ) -> list[Occurrence]:
         for validator in self.validators:
             await validator.validate(
@@ -157,6 +160,7 @@ class EventValidator:
             lesson_preferences=teacher_profile,
             teacher_timezone=teacher_timezone,
             post_break_minutes=post_break_minutes,
+            actor_is_student=actor_is_student,
         )
         return displaced
 
