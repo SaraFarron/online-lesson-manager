@@ -164,6 +164,17 @@ def _event_button(driver: BotDriver, subject: str = "Alice Learner") -> str:
     raise AssertionError(f"No event button for {subject!r}")
 
 
+def _student_event_button(driver: BotDriver) -> str:
+    assert driver.session.last_message is not None
+    markup = driver.session.last_message.reply_markup
+    assert markup is not None
+    for row in markup.inline_keyboard:
+        for button in row:
+            if button.text.startswith(("One time · ", "Weekly · ")):
+                return button.text
+    raise AssertionError("No student event button")
+
+
 async def _open_list(driver: BotDriver, *, weekly: bool = False) -> None:
     await driver.text("/start")
     await driver.click("Manage events")
@@ -369,10 +380,10 @@ async def test_student_management_lists_only_own_hidden_lesson(
     driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(student))
     try:
         await _open_list(driver)
-        assert "Alice Learner" in _event_button(driver)
-        assert "hidden by vacation" in _event_button(driver)
+        assert "Alice Learner" not in _student_event_button(driver)
+        assert "hidden by vacation" in _student_event_button(driver)
         assert "Personal lesson" not in driver.session.last_message.text
-        await driver.click(_event_button(driver))
+        await driver.click(_student_event_button(driver))
         assert "hidden by a vacation" in driver.session.last_message.text
         assert driver.callback_data("Edit lesson or series")
     finally:
@@ -391,7 +402,7 @@ async def test_student_can_move_and_cancel_own_occurrences_without_break_details
     driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(student))
     try:
         await _open_list(driver, weekly=True)
-        await driver.click(_event_button(driver))
+        await driver.click(_student_event_button(driver))
         assert "Series end (inclusive): No end" in driver.session.last_message.text
         await driver.click("Inspect occurrence")
         await driver.text("01/11/2027")
@@ -688,7 +699,7 @@ async def test_inspection_time_is_not_deleted_when_occurrence_read_fails(
     )
     try:
         await _open_list(driver, weekly=True)
-        await driver.click(_event_button(driver))
+        await driver.click(_student_event_button(driver))
         await driver.click("Inspect occurrence")
         await driver.text("16/11/2026")
         existing_deletions = driver.deleted_message_ids()
@@ -1161,7 +1172,7 @@ async def test_student_edit_slots_omit_subject_and_outage_can_retry(
     )
     try:
         await _open_list(driver)
-        await driver.click(_event_button(driver))
+        await driver.click(_student_event_button(driver))
         await driver.click("Edit lesson or series")
         await driver.text("03/11/2026")
         query = _slot_queries(requests)[-1]

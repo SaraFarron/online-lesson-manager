@@ -291,14 +291,19 @@ def _automatic_break_text(
 
 
 def _list_label(
-    item: EventManagementItem, timezone: str, *, teacher_id: UUID | None = None
+    item: EventManagementItem,
+    timezone: str,
+    *,
+    teacher_id: UUID | None = None,
+    is_student: bool = False,
 ) -> str:
     recurrence = "Weekly" if item.is_recurrent else "One time"
-    subject = "Lesson" if teacher_id == item.user_id else item.subject_label
-    label = (
-        f"{recurrence} · {subject} · "
-        f"{_format_list_datetime(item.next_occurrence_start or item.start, timezone)}"
-    )
+    when = _format_list_datetime(item.next_occurrence_start or item.start, timezone)
+    if is_student:
+        label = f"{recurrence} · {when}"
+    else:
+        subject = "Lesson" if teacher_id == item.user_id else item.subject_label
+        label = f"{recurrence} · {subject} · {when}"
     if item.visibility_status == "hidden_by_vacation":
         label += " · hidden by vacation"
     return label
@@ -313,11 +318,17 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
     total = int(data.get("total", 0))
     account = SessionView.model_validate(data["view"]).account
     teacher_id = account.id if account.role == "TEACHER" else None
+    is_student = account.role == "STUDENT"
     return {
         "title": "Lessons",
         "events": [
             (
-                _list_label(item, data["viewer_timezone"], teacher_id=teacher_id),
+                _list_label(
+                    item,
+                    data["viewer_timezone"],
+                    teacher_id=teacher_id,
+                    is_student=is_student,
+                ),
                 str(item.id),
             )
             for item in items
