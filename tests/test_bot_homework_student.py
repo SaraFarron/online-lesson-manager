@@ -290,7 +290,7 @@ async def test_long_assignment_and_solution_text_paginate_with_feedback(
         await driver.click(_button_with_prefix(driver, "Download worksheet.pdf"))
 
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Assignment text (page 1 of 8):" in visible
         assert rendered_utf16_length(visible) <= 4096
         driver.callback_data(_button_with_prefix(driver, "Download worksheet.pdf"))
@@ -299,7 +299,7 @@ async def test_long_assignment_and_solution_text_paginate_with_feedback(
         )
         await driver.click("Next assignment text")
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Assignment text (page 2 of 8):" in visible
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
@@ -315,7 +315,7 @@ async def test_long_assignment_and_solution_text_paginate_with_feedback(
             await driver.document(f"{'🚀' * 120}-{index}.pdf", b"tiny file")
         await driver.text(" ")
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Text (page 1 of 8):" in visible
         assert rendered_utf16_length(visible) <= 4096
         await driver.click("Next text")
@@ -368,14 +368,14 @@ async def test_unknown_student_upload_keeps_pending_file_for_same_operation_retr
         await _open_assignment(driver, "Read chapter 3")
         await driver.click("Submit solution")
         await driver.document("retry.pdf", b"original bytes")
-        assert driver.session.last_message.text.startswith("<b>⚠️ Attention</b>\n")
+        assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
         driver.callback_data("Retry upload: retry.pdf")
 
         await driver.document("replacement.pdf", b"must not replace pending file")
 
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
-        assert "⚠️ Attention" in visible
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
+        assert "⚠️ Внимание" in visible
         assert "replacement.pdf" not in visible
         driver.callback_data("Retry upload: retry.pdf")
         assert len(upload_keys) == 1
@@ -383,7 +383,7 @@ async def test_unknown_student_upload_keeps_pending_file_for_same_operation_retr
         await driver.click("Retry upload: retry.pdf")
         assert upload_keys[0] == upload_keys[1]
         assert "retry.pdf" in driver.session.last_message.text
-        assert "⚠️ Attention" not in driver.session.last_message.text
+        assert "⚠️ Внимание" not in driver.session.last_message.text
         assert (
             await db_session.scalar(
                 select(func.count())
@@ -427,13 +427,15 @@ async def test_unknown_submission_retries_same_operation_without_duplicate_versi
         await driver.text("My answer")
         await driver.click("Review")
         await driver.click("Finish submission")
-        assert driver.session.last_message.text.startswith("<b>⚠️ Attention</b>\n")
-        assert "outcome is unknown" in driver.session.last_message.text.lower()
+        assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
+        assert "результат сохранения домашнего задания неизвестен" in (
+            driver.session.last_message.text.lower()
+        )
         assert "❌ Error" not in driver.session.last_message.text
         assert "Retry Finish" in _button_with_prefix(driver, "Retry Finish")
         await driver.click("Retry Finish (same operation)")
         assert "version 1" in driver.session.last_message.text
-        assert "⚠️ Attention" not in driver.session.last_message.text
+        assert "⚠️ Внимание" not in driver.session.last_message.text
         assert len(submission_requests) == 2
         assert submission_requests[0] == submission_requests[1]
         assert (
@@ -549,9 +551,9 @@ async def test_student_assignment_list_paginates_and_filters_status(
     try:
         await driver.text("/start")
         await driver.click("Homework")
-        assert "Page 1 of 2 (21 assignments)" in driver.session.last_message.text
+        assert "Страница 1 из 2 (21 assignments)" in driver.session.last_message.text
         await driver.click("Next")
-        assert "Page 2 of 2 (21 assignments)" in driver.session.last_message.text
+        assert "Страница 2 из 2 (21 assignments)" in driver.session.last_message.text
         await driver.click("Complete")
         assert "Page " not in driver.session.last_message.text
         assert "complete" in _button_with_prefix(driver, "Assignment").lower()
@@ -708,7 +710,7 @@ async def test_student_homework_backend_failure_can_be_retried(
     try:
         await driver.text("/start")
         await driver.click("Homework")
-        assert "Backend unavailable" in driver.session.last_message.text
+        assert "Бэкенд недоступен" in driver.session.last_message.text
         await driver.click("Retry")
         assert "Your homework" in driver.session.last_message.text
         assert "temporarily unavailable" not in driver.session.last_message.text

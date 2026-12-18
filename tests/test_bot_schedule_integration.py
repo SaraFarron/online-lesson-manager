@@ -677,8 +677,8 @@ async def test_dst_week_and_long_schedule_pages_stay_complete_and_bounded(
             assert sum(page.count("✅") for page in visible_pages) == 1
             assert visible_pages[0].index("✅") < visible_pages[0].index("NOW")
             assert visible_pages[0].index("NOW") < visible_pages[0].index("⏳")
-            assert "1:30 (first occurrence)" in visible_pages[0]
-            assert "1:30 (second occurrence)" in visible_pages[0]
+            assert "1:30 (первое вхождение)" in visible_pages[0]
+            assert "1:30 (второе вхождение)" in visible_pages[0]
             assert all(
                 len(page.encode("utf-16-le")) // 2 <= MAX_MESSAGE_UTF16_UNITS
                 for page in visible_pages

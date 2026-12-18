@@ -82,10 +82,10 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         await driver.text("/start")
         await driver.click("Register as teacher")
         await driver.text("Invalid/Timezone")
-        assert "valid IANA timezone" in driver.session.last_message.text
-        assert "Vladivostok" in _labels(driver)
+        assert "корректный часовой пояс IANA" in driver.session.last_message.text
+        assert "Владивосток" in _labels(driver)
         await driver.text("Asia/Bangkok")
-        assert "Vladivostok" not in _labels(driver)
+        assert "Владивосток" not in _labels(driver)
         await driver.text("09 30")
         await driver.text("08:30")
         assert "later than work start" in driver.session.last_message.text
@@ -93,7 +93,7 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         await driver.click("Сб")
         await driver.click("Next")
         await driver.text("0")
-        assert "between 1" in driver.session.last_message.text
+        assert "от 1" in driver.session.last_message.text
         await driver.text("50")
         await driver.text("0")
         await driver.text("5")
@@ -162,11 +162,11 @@ async def test_student_deep_link_hours_and_existing_invitation(
         first_id = driver.session.last_message.message_id
         assert "&lt;Teacher&gt;" in driver.session.last_message.text
         await driver.click("Confirm teacher")
-        await driver.click("Belgrade")
+        await driver.click("Белград")
         await driver.text("08/30")
         await driver.click("Hours")
         await driver.text("11")
-        assert "between 1 and 10" in driver.session.last_message.text
+        assert "от 1 до 10" in driver.session.last_message.text
         await driver.text("2")
         await driver.click("Disable")
         assert "Timezone: Europe/Belgrade" in driver.session.last_message.text
@@ -213,8 +213,8 @@ async def test_student_manual_code_disabled_and_minute_bounds(
         await driver.click("Register as student")
         invalid_code_message_id = driver.update_id + 1
         await driver.text("unknown")
-        assert driver.session.last_message.text.startswith("<b>❌ Error</b>\n")
-        assert "not found" in driver.session.last_message.text
+        assert driver.session.last_message.text.startswith("<b>❌ Ошибка</b>\n")
+        assert "не найдены" in driver.session.last_message.text
         assert driver.deleted_message_ids()[-1] == invalid_code_message_id
         valid_code_message_id = driver.update_id + 1
         await driver.text(teacher.teacher.code)
@@ -224,8 +224,8 @@ async def test_student_manual_code_disabled_and_minute_bounds(
         await driver.click("Disable")
         await driver.click("Minutes")
         await driver.text("601")
-        assert driver.session.last_message.text.startswith("<b>❌ Error</b>\n")
-        assert "between 1 and 600" in driver.session.last_message.text
+        assert driver.session.last_message.text.startswith("<b>❌ Ошибка</b>\n")
+        assert "от 1 до 600" in driver.session.last_message.text
         await driver.text("600")
         await driver.text("3")
         await driver.click("Lesson reminder")
@@ -278,7 +278,7 @@ async def test_returning_teacher_gets_refreshed_short_invitation(
             )
         )
         assert home["feedback"].startswith(
-            "<b>⚠️ Attention</b>\nTeacher profile unavailable.\n\n"
+            "<b>⚠️ Внимание</b>\nTeacher profile unavailable.\n\n"
         )
         assert "Timezone:" in home["home"]
         assert "Teacher profile unavailable." not in home["home"]
@@ -300,7 +300,7 @@ async def test_malformed_and_inactive_invitation_recovery(
         await driver.text("/start t_bad?payload")
         assert "Invalid invitation" in driver.session.last_message.text
         await driver.text(teacher.teacher.code)
-        assert "not found" in driver.session.last_message.text
+        assert "не найдены" in driver.session.last_message.text
         await driver.click("Cancel")
         assert await db_session.scalar(select(func.count()).select_from(User)) == 1
     finally:

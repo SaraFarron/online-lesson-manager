@@ -253,7 +253,7 @@ async def test_personal_vacation_picker_is_optional_and_failure_keeps_draft(
 
         await driver.click("Change assignee")
         assert picker_calls == 1
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
         assert "Enter the start date" in driver.session.last_message.text
 
         await driver.text("04/11/2030")
@@ -401,7 +401,7 @@ async def test_inferred_year_back_restores_existing_vacation_draft(
 
         await driver.click("Change start date")
         await driver.text((today - timedelta(days=7)).strftime("%d/%m"))
-        assert "next year" in driver.session.last_message.text
+        assert "в следующем году" in driver.session.last_message.text
         await driver.click("Back")
         assert driver.session.last_message.text == original_review
         assert not any(
@@ -765,7 +765,7 @@ async def test_student_creates_own_vacation_and_unknown_create_is_not_replayed(
             "the write will not be repeated."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{unknown}\n\n"
+            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         vacation = (

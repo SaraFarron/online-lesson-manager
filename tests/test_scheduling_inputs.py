@@ -46,13 +46,13 @@ def test_working_days_are_grouped_in_iso_order(days: list[int], expected: str) -
 @pytest.mark.parametrize(
     ("minutes", "expected"),
     [
-        (0, "0 minutes"),
-        (1, "1 minute"),
-        (45, "45 minutes"),
-        (60, "1 hour"),
-        (61, "1 hour 1 minute"),
-        (90, "1 hour 30 minutes"),
-        (120, "2 hours"),
+        (0, "0 минут"),
+        (1, "1 минута"),
+        (45, "45 минут"),
+        (60, "1 час"),
+        (61, "1 час 1 минута"),
+        (90, "1 час 30 минут"),
+        (120, "2 часа"),
     ],
 )
 def test_duration_uses_human_hours_and_minutes(minutes: int, expected: str) -> None:
@@ -60,7 +60,7 @@ def test_duration_uses_human_hours_and_minutes(minutes: int, expected: str) -> N
 
 
 def test_duration_rejects_negative_values() -> None:
-    with pytest.raises(ValueError, match="cannot be negative"):
+    with pytest.raises(ValueError, match="не может быть отрицательной"):
         format_duration(-1)
 
 
@@ -90,11 +90,11 @@ def test_schedule_date_infers_next_year_and_requires_confirmation() -> None:
     assert parsed.requires_confirmation
     assert (
         format_schedule_date_confirmation(parsed)
-        == "2 января (2036) is in the next year. Confirm this date or go back."
+        == "2 января (2036) — в следующем году. Подтвердите дату или вернитесь назад."
     )
     assert (
         format_schedule_date_confirmation(parsed, weekday=True)
-        == "Ср, 2 января (2036) is in the next year. Confirm this date or go back."
+        == "Ср, 2 января (2036) — в следующем году. Подтвердите дату или вернитесь назад."
     )
 
 
@@ -112,14 +112,14 @@ def test_explicit_past_date_is_preserved_and_leap_days_are_checked() -> None:
 @pytest.mark.parametrize(
     ("value", "today", "message"),
     [
-        ("30/02", date(2035, 1, 1), "valid calendar date"),
-        ("01/13", date(2035, 1, 1), "valid calendar date"),
-        ("29/02", date(2025, 3, 1), "valid calendar date"),
-        ("29/02", date(2024, 3, 1), "explicit year"),
-        ("11/25", date(2035, 1, 1), "valid calendar date"),
-        ("01/01", date.max, "explicit year"),
-        ("03-04", date(2035, 1, 1), "Enter a date"),
-        ("03/04/10000", date(2035, 1, 1), "Enter a date"),
+        ("30/02", date(2035, 1, 1), "корректную календарную дату"),
+        ("01/13", date(2035, 1, 1), "корректную календарную дату"),
+        ("29/02", date(2025, 3, 1), "корректную календарную дату"),
+        ("29/02", date(2024, 3, 1), "укажите год явно"),
+        ("11/25", date(2035, 1, 1), "корректную календарную дату"),
+        ("01/01", date.max, "укажите год явно"),
+        ("03-04", date(2035, 1, 1), "Введите дату в формате"),
+        ("03/04/10000", date(2035, 1, 1), "Введите дату в формате"),
     ],
 )
 def test_invalid_or_unrepresentable_schedule_dates(
@@ -248,8 +248,8 @@ def test_local_interval_review_uses_viewer_timezone_and_labels_dst_fold() -> Non
     )
 
     assert (
-        new_york == "3 ноября 1:30 (first occurrence) - "
-        "1:30 (second occurrence)\nTimezone: America/New_York"
+        new_york == "3 ноября 1:30 (первое вхождение) - "
+        "1:30 (второе вхождение)\nЧасовой пояс: America/New_York"
     )
     assert "3 ноября 5:30 - 6:30" in london
     assert "UTC" not in new_york
@@ -263,7 +263,7 @@ def test_local_interval_review_retains_duration_validation() -> None:
         datetime(2024, 1, 1, 10, tzinfo=UTC),
         datetime(2024, 1, 1, 11, tzinfo=UTC),
     )
-    with pytest.raises(ValueError, match="must be positive"):
+    with pytest.raises(ValueError, match="должна быть больше нуля"):
         format_local_interval_review(
             interval, reference_date=reference_date, duration_minutes=0
         )
@@ -272,7 +272,7 @@ def test_local_interval_review_retains_duration_validation() -> None:
     overflow_interval = _resolved_interval(
         "UTC", start, datetime.max.replace(tzinfo=UTC)
     )
-    with pytest.raises(ValueError, match="outside the supported range"):
+    with pytest.raises(ValueError, match="вне допустимого диапазона"):
         format_local_interval_review(
             overflow_interval, reference_date=reference_date, duration_minutes=2
         )
@@ -335,7 +335,7 @@ async def test_backend_local_resolution_handles_dst_and_viewer_timezone(
     assert student_local.start.utc != gap.start.utc
 
     review = format_local_interval_review(gap, reference_date=date(2024, 1, 1))
-    assert review == "10 марта 3:30 - 4:00\nTimezone: America/New_York"
+    assert review == "10 марта 3:30 - 4:00\nЧасовой пояс: America/New_York"
     assert "UTC" not in review
     assert "2024-03-10" not in review
 
@@ -343,8 +343,8 @@ async def test_backend_local_resolution_handles_dst_and_viewer_timezone(
         fold, reference_date=date(2024, 1, 1), duration_minutes=60
     )
     assert lesson_review == (
-        "3 ноября 1:30 (first occurrence) - "
-        "1:30 (second occurrence)\nTimezone: America/New_York"
+        "3 ноября 1:30 (первое вхождение) - "
+        "1:30 (второе вхождение)\nЧасовой пояс: America/New_York"
     )
     assert "UTC" not in lesson_review
 

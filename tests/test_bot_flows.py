@@ -74,7 +74,7 @@ async def test_combined_signup_invitation_restart_and_stale_callback(
         user.is_active = False
         await db_session.commit()
         await restarted.text("/start")
-        assert "inactive" in restarted.session.last_message.text
+        assert "неактивен" in restarted.session.last_message.text
         assert "STUDENT:" not in restarted.session.last_message.text
     finally:
         await restarted.close()
@@ -112,7 +112,7 @@ async def test_invalid_weekdays_late_workday_and_failed_submit_preserve_draft(
                 await driver.click("Use current/default")
             offline[0] = True
             await driver.click("Register")
-            assert "Backend unavailable" in driver.session.last_message.text
+            assert "Бэкенд недоступен" in driver.session.last_message.text
             assert "Work starts: 19:00" in driver.session.last_message.text
             assert await db_session.scalar(select(func.count()).select_from(User)) == 0
             offline[0] = False
@@ -148,7 +148,7 @@ async def test_invitation_revalidated_at_submit(
         owner.is_active = False
         await db_session.commit()
         await student.click("Register")
-        assert "not found" in student.session.last_message.text
+        assert "не найдены" in student.session.last_message.text
         assert "Review" in student.session.last_message.text
         assert await db_session.scalar(select(func.count()).select_from(User)) == 1
     finally:

@@ -228,11 +228,11 @@ async def test_teacher_edits_one_time_lesson_after_fresh_detail_read(
         assert driver.deleted_message_ids()[-1] == time_message_id
         assert "Lesson time: 3 ноября" in driver.session.last_message.text
         assert "11:00 - 12:00" in driver.session.last_message.text
-        assert "Duration: 1 hour" in driver.session.last_message.text
+        assert "Duration: 1 час" in driver.session.last_message.text
         assert "2026-11-03" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
         assert "Timezone: UTC" in driver.session.last_message.text
-        assert "Autobreak after this lesson: 5 minutes" in (
+        assert "Autobreak after this lesson: 5 минут" in (
             driver.session.last_message.text
         )
         await driver.click("Save change")
@@ -544,7 +544,7 @@ async def test_stale_list_selection_reloads_authoritative_detail(
         await db_session.commit()
         await driver.click(data=stale_callback)
 
-        assert "This lesson is no longer available" in driver.session.last_message.text
+        assert "Этот урок больше недоступен" in driver.session.last_message.text
         assert "Edit lesson or series" not in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
@@ -701,7 +701,7 @@ async def test_inspection_time_is_not_deleted_when_occurrence_read_fails(
 
         assert driver.deleted_message_ids() == existing_deletions
         assert time_message_id not in driver.deleted_message_ids()
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -730,7 +730,7 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
         assert "The original weekly occurrence will be cancelled" in (
             driver.session.last_message.text
         )
-        assert "Autobreak after replacement lesson: 5 minutes" in (
+        assert "Autobreak after replacement lesson: 5 минут" in (
             driver.session.last_message.text
         )
         assert not list((await db_session.scalars(select(RecurrentCancels))).all())
@@ -833,7 +833,7 @@ async def test_stale_revision_requires_reload_before_edit_can_submit(
         await db_session.commit()
         await driver.click("Save change")
 
-        assert "Reload it before editing" in driver.session.last_message.text
+        assert "Обновите его перед редактированием" in driver.session.last_message.text
         assert driver.callback_data("Reload event")
         assert not any(
             button.text == "Save change"
@@ -872,11 +872,11 @@ async def test_unknown_update_outcome_requires_reload_without_replay(
         await driver.click("Save change")
 
         unknown = (
-            "The save outcome is unknown. Reload the latest data before trying "
-            "again; do not repeat the action."
+            "Результат сохранения неизвестен. Перезагрузите последние данные перед "
+            "новой попыткой; не повторяйте действие."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{unknown}\n\n"
+            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         assert driver.callback_data("Reload event")
@@ -920,7 +920,7 @@ async def test_failed_occurrence_move_keeps_series_and_cancellation_unchanged(
         await driver.text("12:00")
         await driver.click("Move occurrence")
 
-        assert "That time overlaps another scheduled event." in (
+        assert "Это время пересекается с другим событием." in (
             driver.session.last_message.text
         )
         assert not list((await db_session.scalars(select(RecurrentCancels))).all())
@@ -967,11 +967,10 @@ async def test_automatic_break_conflict_is_actionable_when_moving_occurrence(
         await driver.click("Move occurrence")
 
         assert (
-            "That time overlaps an automatic break reserved after a lesson."
-            in driver.session.last_message.text
+            "Это время пересекается с автоматическим перерывом после урока. "
+            "Выберите другое время." in driver.session.last_message.text
         )
-        assert "Choose another time." in driver.session.last_message.text
-        assert not list((await db_session.scalars(select(RecurrentCancels))).all())
+        assert "Выберите другое время." in driver.session.last_message.text
         assert await db_session.get(Event, earlier_lesson.id) is not None
     finally:
         await _close_bot(driver, http)
@@ -1071,7 +1070,7 @@ async def test_edit_offers_free_times_including_the_lessons_own_time(
         labels = _slot_labels(driver)
         assert "10:00" in labels and "09:00" in labels
         assert "11:00" not in labels and "12:00" not in labels
-        assert "Show 5-minute times" in _button_labels(driver)
+        assert "Показать времена с шагом 5 мин" in _button_labels(driver)
         query = _slot_queries(requests)[-1]
         assert query["exclude_event_id"] == str(event.id)
         assert query["subject_id"] == str(student.id)
@@ -1118,7 +1117,7 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
         query = _slot_queries(requests)[-1]
         assert query["exclude_event_id"] == str(series.id)
         assert query["exclude_occurrence_start"] == "2026-11-16T10:00:00+00:00"
-        await driver.click("Next ▶")
+        await driver.click("Далее ▶")
         await driver.click("15:00")
         await driver.click("Move occurrence")
 

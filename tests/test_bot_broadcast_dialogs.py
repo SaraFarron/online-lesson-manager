@@ -257,7 +257,7 @@ async def test_confirmation_reconciles_lost_response_and_results_reload_and_page
         assert "Broadcast Student 00: Pending" in driver.session.last_message.text
         driver.callback_data("Next results")
         await driver.click("Next results")
-        assert "Page 2 of 2" in driver.session.last_message.text
+        assert "Страница 2 из 2" in driver.session.last_message.text
         assert "Broadcast Student 10: Pending" in driver.session.last_message.text
 
         claimed = await claim_pending_intents(
@@ -334,7 +334,7 @@ async def test_stale_preview_returns_to_editable_draft(
 
         await driver.click("Confirm broadcast")
 
-        assert "Preview the broadcast again" in driver.session.last_message.text
+        assert "Предпросмотрите рассылку снова" in driver.session.last_message.text
         assert "Roster-sensitive text" in driver.session.last_message.text
         assert (
             await db_session.scalar(select(func.count()).select_from(TeacherBroadcast))
@@ -387,7 +387,7 @@ async def test_backend_outage_during_preview_keeps_broadcast_unpublished(
         await driver.text("A message to preview")
         await driver.click("Preview")
 
-        assert "unavailable" in driver.session.last_message.text.casefold()
+        assert "недоступен" in driver.session.last_message.text.casefold()
         assert any(
             request.url.path == f"{BROADCAST_ROOT}/preview" for request in requests
         )
@@ -419,7 +419,7 @@ async def test_accepted_broadcast_text_is_removed_and_single_page_results_have_n
         invalid_message_id = driver.update_id + 1
         await driver.text("x" * 4097)
         assert invalid_message_id not in driver.deleted_message_ids()
-        assert "Error" in driver.session.last_message.text
+        assert "Ошибка" in driver.session.last_message.text
 
         message_id = driver.update_id + 1
         await driver.text("Draft stays visible")
@@ -448,7 +448,7 @@ async def test_broadcast_text_delete_failure_warns_without_failing(
         driver.session.delete_failure = "Bad Request: message to delete not found"
         await driver.text("Still accepted")
         text = driver.session.last_message.text
-        assert "Text accepted, but Telegram could not remove your message" in text
+        assert "Ввод принят, но Telegram не смог удалить ваше сообщение" in text
         assert "Still accepted" in text
         assert "Preview" in [
             button.text

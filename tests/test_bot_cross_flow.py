@@ -271,7 +271,7 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
             await teacher_bot.click("Enter time manually")
             await teacher_bot.text("12:00")
             await teacher_bot.click("Create lesson")
-            assert "daily lesson limit" in teacher_bot.session.last_message.text
+            assert "Дневной лимит уроков" in teacher_bot.session.last_message.text
             assert (
                 len(
                     list(

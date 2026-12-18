@@ -284,8 +284,8 @@ def test_automatic_break_local_times_disambiguate_dst_fold() -> None:
 
     text = _visible_text(format_schedule_pages(response, "TEACHER")[0])
 
-    assert "1:30 (first occurrence)" in text
-    assert "1:30 (second occurrence)" in text
+    assert "1:30 (первое вхождение)" in text
+    assert "1:30 (второе вхождение)" in text
     assert text.count("Automatic break") == 2
 
 
@@ -438,15 +438,15 @@ def test_repeated_hour_times_include_fold_label_without_zone_offset() -> None:
 
     text = _visible_text(format_schedule_pages(response, "STUDENT")[0])
 
-    assert "1:30 (first occurrence)" in text
-    assert "1:30 (second occurrence)" in text
+    assert "1:30 (первое вхождение)" in text
+    assert "1:30 (второе вхождение)" in text
     assert "UTC-04:00" not in text
     assert "UTC-05:00" not in text
     cached_text = _visible_text(
         format_schedule_pages(response, "STUDENT", source="cached")[0]
     )
-    assert "1:30 (first occurrence)" in cached_text
-    assert "1:30 (second occurrence)" in cached_text
+    assert "1:30 (первое вхождение)" in cached_text
+    assert "1:30 (второе вхождение)" in cached_text
     assert "NOW" not in cached_text
 
 

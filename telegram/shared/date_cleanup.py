@@ -5,6 +5,8 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Message
 from aiogram_dialog import DialogManager
 
+from i18n import t
+
 logger = logging.getLogger(__name__)
 
 _EXPECTED_DELETE_FAILURES = (
@@ -32,10 +34,7 @@ async def delete_accepted_input_message(
             message.message_id,
             exc,
         )
-        notice = (
-            f"{input_type.title()} accepted, but Telegram could not remove your message. "
-            "Delete it manually if needed."
-        )
+        notice = t("shared.input_not_removed")
         current = manager.dialog_data.get("warning")
         manager.dialog_data["warning"] = f"{current}\n{notice}" if current else notice
         return False

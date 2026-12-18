@@ -8,6 +8,6 @@ def test_page_label_is_hidden_for_a_single_page() -> None:
 
 def test_page_label_is_shown_for_multiple_pages() -> None:
     assert page_label(2, page_count(21, 20), "(21 students)") == (
-        "Page 2 of 2 (21 students)"
+        "Страница 2 из 2 (21 students)"
     )
-    assert page_label(1, 3) == "Page 1 of 3"
+    assert page_label(1, 3) == "Страница 1 из 3"

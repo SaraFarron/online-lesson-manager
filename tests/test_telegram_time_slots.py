@@ -82,7 +82,11 @@ def test_step_defaults_to_fifteen_and_toggles_between_fifteen_and_five() -> None
     data: dict = {"slot_step": 5}
     reset_slot_step(data)
     assert data["slot_step"] == DEFAULT_SLOT_STEP == 15
-    assert slot_picker_data(data)["slot_toggle_label"] == "Show 5-minute times"
+    assert (
+        slot_picker_data(data)["slot_toggle_label"] == "Показать времена с шагом 5 мин"
+    )
     assert toggle_slot_step(data) == 5
-    assert slot_picker_data(data)["slot_toggle_label"] == "Show 15-minute times"
+    assert (
+        slot_picker_data(data)["slot_toggle_label"] == "Показать времена с шагом 15 мин"
+    )
     assert toggle_slot_step(data) == 15

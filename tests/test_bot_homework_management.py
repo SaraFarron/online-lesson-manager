@@ -405,7 +405,7 @@ async def test_long_management_text_paginates_with_download_error_and_delete_con
         await driver.click(_button_with_prefix(driver, "Assignment: worksheet.pdf"))
 
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Assignment text (page 1 of" in visible
         assert "Submission text (page 1 of" in visible
         assert rendered_utf16_length(visible) <= 4096
@@ -415,7 +415,7 @@ async def test_long_management_text_paginates_with_download_error_and_delete_con
 
         await driver.click("Next assignment text")
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Assignment text (page 2 of" in visible
         assert "Submission text (page 1 of" in visible
         assert rendered_utf16_length(visible) <= 4096
@@ -488,7 +488,7 @@ async def test_unknown_delete_outcome_uses_attention_until_status_is_confirmed(
         await driver.click("Confirm delete")
 
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>⚠️ Attention</b>\n")
+        assert visible.startswith("<b>⚠️ Внимание</b>\n")
         assert "Check the assignment status" in visible
         assert "❌ Error" not in visible
         driver.callback_data("Check status")
@@ -504,7 +504,7 @@ async def test_unknown_delete_outcome_uses_attention_until_status_is_confirmed(
         assert "Deletion was confirmed after refreshing" in (
             driver.session.last_message.text
         )
-        assert "⚠️ Attention" not in driver.session.last_message.text
+        assert "⚠️ Внимание" not in driver.session.last_message.text
         assert delete_requests == 2
     finally:
         await _close(driver, http)
@@ -815,7 +815,10 @@ async def test_teacher_upload_recovers_from_interrupted_and_unavailable_storage(
         await driver.click("Homework")
         await driver.click("Alice Learner")
         await driver.document("interrupted.pdf", b"recoverable bytes")
-        assert "outcome is unknown" in driver.session.last_message.text.lower()
+        assert (
+            "результат сохранения домашнего задания неизвестен"
+            in driver.session.last_message.text.lower()
+        )
         await driver.click("Retry upload: interrupted.pdf")
         await driver.text("Interrupted upload recovery")
         await driver.click("Publish assignment")

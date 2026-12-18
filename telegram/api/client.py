@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
+from i18n import t
+
 from . import transfer
 from .circuit_breaker import CircuitBreaker
 from .errors import (
@@ -233,7 +235,7 @@ class BackendClient:
             else:
                 return BackendError(
                     response.status_code,
-                    "Review the affected lessons before confirming this break.",
+                    t("api.review_affected_lessons"),
                     code=preview.code,
                     displacement_preview=preview,
                 )
@@ -241,34 +243,34 @@ class BackendClient:
         if response.status_code == 409 and detail == "broadcast_preview_stale":
             return BroadcastPreviewStale()
         if code == "stale_event_revision":
-            message = "This event changed. Reload it before editing."
+            message = t("api.event_changed")
         elif code == "occurrence_already_cancelled":
-            message = "This lesson occurrence is already cancelled. Reload the series."
+            message = t("api.occurrence_cancelled")
         elif response.status_code == 422 and detail == "Break not found":
-            message = "This break is no longer available. Go back to the list."
+            message = t("api.break_not_found")
         elif response.status_code == 422 and detail == "Vacation not found":
-            message = "This vacation is no longer available. Go back to the list."
+            message = t("api.vacation_not_found")
         elif response.status_code == 422 and detail in {
             "Lesson not found",
             "Recurring event not found",
             "One-off event not found",
         }:
-            message = "This lesson is no longer available. Go back to the list."
+            message = t("api.lesson_not_found")
         elif (
             response.status_code == 409
             and detail == "Schedule is being changed; retry this request."
         ):
-            message = "The schedule is being changed. Reload and try again."
+            message = t("api.schedule_changing")
         elif isinstance(detail, str) and detail in POLICY_ERROR_MESSAGES:
             message = POLICY_ERROR_MESSAGES[detail]
         elif isinstance(detail, str) and detail.startswith(
             "Teacher's daily lesson limit of "
         ):
-            message = "The teacher's daily lesson limit would be exceeded."
+            message = t("api.daily_limit")
         elif isinstance(detail, str) and detail.startswith(
             "Teacher's consecutive lesson limit of "
         ):
-            message = "The teacher's consecutive lesson limit would be exceeded."
+            message = t("api.consecutive_limit")
         else:
             messages = {
                 "default": DEFAULT_ERROR_MESSAGES,
@@ -278,9 +280,7 @@ class BackendClient:
                 "homework": HOMEWORK_ERROR_MESSAGES,
                 "broadcast": BROADCAST_ERROR_MESSAGES,
             }[error_context]
-            message = messages.get(
-                response.status_code, "Backend rejected the request."
-            )
+            message = messages.get(response.status_code, t("api.backend_rejected"))
 
         return BackendError(
             response.status_code,
@@ -1336,7 +1336,7 @@ class BackendClient:
             return cached
 
         if account.role not in {"TEACHER", "STUDENT"}:
-            raise BackendError(403, "This account does not have schedule access.")
+            raise BackendError(403, t("api.schedule_access_denied"))
 
         fetch_ticket = (
             self.schedule_cache.begin_fetch(identity, period)

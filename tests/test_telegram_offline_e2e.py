@@ -249,7 +249,7 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         assert student_api.offline_schedule_identity(STUDENT_TELEGRAM_ID) is None
         transport.offline = True
         await student_driver.text("/start")
-        assert "unavailable" in student_driver.session.last_message.text.lower()
+        assert "недоступ" in student_driver.session.last_message.text.lower()
         assert "Today" not in student_driver.session.last_message.text
     finally:
         await _close(
@@ -322,7 +322,7 @@ async def test_live_account_revalidation_replaces_timezone_and_role_identity(
         assert "ADMIN" in driver.session.last_message.text
         transport.offline = True
         await driver.text("/start")
-        assert "unavailable" in driver.session.last_message.text.lower()
+        assert "недоступ" in driver.session.last_message.text.lower()
         assert "Today" not in driver.session.last_message.text
     finally:
         await _close((driver,), (http,))

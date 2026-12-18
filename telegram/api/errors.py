@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from i18n import t
+
 if TYPE_CHECKING:
     from .models.accounts import StudentRemovalConfirmRequest
     from .models.events import BreakDisplacementPreview
@@ -11,37 +13,25 @@ if TYPE_CHECKING:
 
 class BackendUnavailable(RuntimeError):
     def __init__(self) -> None:
-        super().__init__(
-            "Backend unavailable. Please retry shortly; no offline login is possible."
-        )
+        super().__init__(t("api.backend_unavailable"))
 
 
 class BackendContractError(RuntimeError):
     def __init__(self) -> None:
-        super().__init__("The backend returned a response that could not be validated.")
+        super().__init__(t("api.backend_contract_error"))
 
 
 class BackendOutcomeUnknown(BackendUnavailable):
     def __init__(self) -> None:
-        RuntimeError.__init__(
-            self,
-            "The save outcome is unknown. Reload the latest data before trying again; "
-            "do not repeat the action.",
-        )
+        RuntimeError.__init__(self, t("api.outcome_unknown"))
 
 
 class HomeworkOutcomeUnknown(BackendOutcomeUnknown):
     def __init__(self, *, requires_operation_key: bool = True) -> None:
         if requires_operation_key:
-            message = (
-                "The homework save outcome is unknown. Retry only with the same "
-                "operation key to avoid creating a duplicate."
-            )
+            message = t("api.homework_outcome_unknown_key")
         else:
-            message = (
-                "The homework action outcome is unknown. Reload the latest homework "
-                "state before deciding whether to retry."
-            )
+            message = t("api.homework_outcome_unknown")
         RuntimeError.__init__(
             self,
             message,
@@ -56,25 +46,18 @@ class BroadcastOutcomeUnknown(BackendOutcomeUnknown):
     ) -> None:
         self.operation_key = operation_key
         self.request = request
-        RuntimeError.__init__(
-            self,
-            "The broadcast outcome is unknown. Reconcile this operation before "
-            "starting another broadcast.",
-        )
+        RuntimeError.__init__(self, t("api.broadcast_outcome_unknown"))
 
 
 class StudentRemovalOutcomeUnknown(BackendOutcomeUnknown):
     def __init__(self, request: StudentRemovalConfirmRequest) -> None:
         self.request = request
-        RuntimeError.__init__(
-            self,
-            "The removal outcome is unknown. Retry only this same confirmation.",
-        )
+        RuntimeError.__init__(self, t("api.removal_outcome_unknown"))
 
 
 class HomeworkAttachmentTooLarge(ValueError):
     def __init__(self) -> None:
-        super().__init__("Homework attachments must be 20 MiB or smaller.")
+        super().__init__(t("api.homework_attachment_too_large"))
 
 
 class BackendError(RuntimeError):
@@ -97,6 +80,6 @@ class BroadcastPreviewStale(BackendError):
     def __init__(self) -> None:
         super().__init__(
             409,
-            "The recipient list or message changed. Preview the broadcast again.",
+            t("api.broadcast_preview_stale"),
             code="broadcast_preview_stale",
         )

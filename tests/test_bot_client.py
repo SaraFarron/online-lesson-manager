@@ -212,11 +212,11 @@ async def test_schedule_errors_are_contextual_without_changing_onboarding_errors
         api = BackendClient(http, KEY)
         api.tokens[123] = "user-jwt"
         for code, expected in {
-            400: "This account cannot view a schedule.",
-            403: "This account does not have schedule access.",
-            404: "The linked teacher is not available for schedule viewing.",
-            409: "The linked teacher cannot provide a schedule.",
-            422: "The schedule request or calendar data is invalid.",
+            400: "Этот аккаунт не может просматривать расписание.",
+            403: "У этого аккаунта нет доступа к расписанию.",
+            404: "Связанный преподаватель недоступен для просмотра расписания.",
+            409: "Связанный преподаватель не может предоставить расписание.",
+            422: "Запрос расписания или данные календаря некорректны.",
         }.items():
             status[0] = code
             with pytest.raises(BackendError) as error:
@@ -230,7 +230,7 @@ async def test_schedule_errors_are_contextual_without_changing_onboarding_errors
         with pytest.raises(BackendError) as onboarding_error:
             await api.request("GET", "/api/v1/auth/me", Token, token="user-jwt")
         assert onboarding_error.value.status == 409
-        assert str(onboarding_error.value) == "Account already registered."
+        assert str(onboarding_error.value) == "Аккаунт уже зарегистрирован."
 
 
 async def test_schedule_session_failure_uses_schedule_specific_message() -> None:
@@ -246,7 +246,8 @@ async def test_schedule_session_failure_uses_schedule_specific_message() -> None
 
     assert error.value.status == 404
     assert (
-        str(error.value) == "The linked teacher is not available for schedule viewing."
+        str(error.value)
+        == "Связанный преподаватель недоступен для просмотра расписания."
     )
     assert "invitation" not in str(error.value)
 
@@ -723,8 +724,8 @@ async def test_ambiguous_write_is_not_replayed(failure: str) -> None:
             )
 
     assert calls == 1
-    assert "outcome is unknown" in str(error.value)
-    assert "Reload the latest data" in str(error.value)
+    assert "Результат сохранения неизвестен" in str(error.value)
+    assert "Перезагрузите последние данные" in str(error.value)
     assert "private" not in str(error.value)
 
 
@@ -812,7 +813,10 @@ async def test_scheduling_errors_are_safe_and_displacement_preview_is_typed() ->
                 error_context="scheduling",
             )
         assert stale_error.value.code == "stale_event_revision"
-        assert str(stale_error.value) == "This event changed. Reload it before editing."
+        assert (
+            str(stale_error.value)
+            == "Это событие изменилось. Обновите его перед редактированием."
+        )
         assert "private" not in str(stale_error.value)
 
         response[0] = httpx.Response(
@@ -827,7 +831,7 @@ async def test_scheduling_errors_are_safe_and_displacement_preview_is_typed() ->
                 error_context="scheduling",
             )
         assert contention_error.value.displacement_preview is None
-        assert "being changed" in str(contention_error.value)
+        assert "Расписание меняется" in str(contention_error.value)
 
         response[0] = httpx.Response(
             422, json={"detail": "Lesson starts before the teacher's work hours"}
@@ -841,8 +845,7 @@ async def test_scheduling_errors_are_safe_and_displacement_preview_is_typed() ->
                 error_context="scheduling",
             )
         assert (
-            str(policy_error.value)
-            == "That time is before the teacher's working hours."
+            str(policy_error.value) == "Это время раньше рабочих часов преподавателя."
         )
 
 
@@ -852,27 +855,27 @@ async def test_scheduling_errors_are_safe_and_displacement_preview_is_typed() ->
         (
             422,
             "Teacher working days are not configured",
-            "The teacher has not configured working days.",
+            "Рабочие дни преподавателя не настроены.",
         ),
         (
             422,
             "Students must use the teacher's configured lesson duration",
-            "Use the lesson duration configured by the teacher.",
+            "Используйте продолжительность урока, заданную преподавателем.",
         ),
         (
             422,
             "Teacher's daily lesson limit of 6 would be exceeded",
-            "The teacher's daily lesson limit would be exceeded.",
+            "Дневной лимит уроков преподавателя был бы превышен.",
         ),
         (
             422,
             "Teacher's consecutive lesson limit of 4 would be exceeded",
-            "The teacher's consecutive lesson limit would be exceeded.",
+            "Лимит подряд идущих уроков преподавателя был бы превышен.",
         ),
         (
             422,
             "Event overlaps an existing event",
-            "That time overlaps another scheduled event.",
+            "Это время пересекается с другим событием.",
         ),
     ],
 )
@@ -998,7 +1001,7 @@ async def test_outage_screen_does_not_claim_login() -> None:
         driver = BotDriver(build_dispatcher(BackendClient(http, KEY)))
         try:
             await driver.text("/start")
-            assert "Backend unavailable" in driver.session.last_message.text
+            assert "Бэкенд недоступен" in driver.session.last_message.text
             assert "No offline account" in driver.session.last_message.text
         finally:
             await driver.close()
@@ -1569,7 +1572,7 @@ async def test_homework_delete_unknown_and_stale_retry_stays_unknown() -> None:
             await api.delete_homework_assignment(123, 456, uuid4())
 
     assert attempts == 2
-    assert "Reload the latest homework state" in str(error.value)
+    assert "Перезагрузите актуальное состояние" in str(error.value)
 
 
 async def test_homework_errors_hide_backend_details() -> None:
@@ -1579,5 +1582,5 @@ async def test_homework_errors_hide_backend_details() -> None:
     )
     assert error.status == 404
     assert str(error) == (
-        "This homework or attachment is no longer available. Reload the homework list."
+        "Это домашнее задание или вложение больше недоступно. Обновите список заданий."
     )

@@ -148,7 +148,7 @@ async def test_schedule_outage_offers_navigation_recovery_without_stale_rows(
             await driver.click("This week")
             error_text = driver.session.last_message.text
             assert error_text.startswith(
-                "<b>❌ Error</b>\nThis schedule range is unavailable; "
+                "<b>❌ Ошибка</b>\nThis schedule range is unavailable; "
                 "no eligible cached copy is available.\n\n"
             )
             assert len(error_text.encode("utf-16-le")) // 2 <= 4096
@@ -170,7 +170,7 @@ async def test_schedule_outage_offers_navigation_recovery_without_stale_rows(
             await driver.click("◀ Previous week")
             error_text = driver.session.last_message.text
             assert error_text.startswith(
-                "<b>❌ Error</b>\nThis schedule range is unavailable; "
+                "<b>❌ Ошибка</b>\nThis schedule range is unavailable; "
                 "no eligible cached copy is available.\n\n"
             )
             assert len(error_text.encode("utf-16-le")) // 2 <= 4096
@@ -212,8 +212,8 @@ async def test_expired_token_recovers_and_inactive_account_gets_schedule_error(
         await driver.click("Today")
 
         error_text = driver.session.last_message.text
-        assert error_text.startswith("<b>❌ Error</b>\n")
-        assert "cannot view a schedule" in error_text
+        assert error_text.startswith("<b>❌ Ошибка</b>\n")
+        assert "Этот аккаунт не может просматривать расписание." in error_text
         assert "No events" not in error_text
         assert "return to the schedule menu" in error_text
         _assert_no_refresh(driver)

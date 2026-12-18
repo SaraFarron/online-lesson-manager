@@ -450,14 +450,14 @@ async def test_break_time_input_cleanup_and_validation_failures(
         assert driver.deleted_message_ids() == initial_deletions
         assert invalid_message_id not in driver.deleted_message_ids()
         assert driver.session.last_message.message_id == screen_message_id
-        assert driver.session.last_message.text.startswith("<b>❌ Error</b>")
+        assert driver.session.last_message.text.startswith("<b>❌ Ошибка</b>")
 
         accepted_message_id = driver.update_id + 1
         driver.session.delete_failure = "Bad Request: message to delete not found"
         await driver.text("03:00")
         assert accepted_message_id in driver.deleted_message_ids()
         assert driver.deleted_message_ids().count(accepted_message_id) == 1
-        assert "Time accepted, but Telegram could not remove your message." in (
+        assert "Ввод принят, но Telegram не смог удалить ваше сообщение." in (
             driver.session.last_message.text
         )
         assert driver.session.last_message.message_id == screen_message_id
@@ -471,7 +471,7 @@ async def test_break_time_input_cleanup_and_validation_failures(
         await driver.text("03:30")
         assert driver.deleted_message_ids()[-1] == end_message_id
         assert driver.deleted_message_ids().count(end_message_id) == 1
-        assert "Time accepted, but Telegram could not remove your message." in (
+        assert "Ввод принят, но Telegram не смог удалить ваше сообщение." in (
             driver.session.last_message.text
         )
         assert not any(
@@ -510,7 +510,7 @@ async def test_backend_rejected_break_times_are_not_deleted_on_create_or_edit(
         assert driver.deleted_message_ids() == initial_deletions
         assert create_message_id not in driver.deleted_message_ids()
         assert driver.session.last_message.message_id == screen_message_id
-        assert "Check the date, time" in driver.session.last_message.text
+        assert "Проверьте дату, время" in driver.session.last_message.text
 
         await driver.click("Cancel")
         await driver.click(_event_button(driver))
@@ -523,7 +523,7 @@ async def test_backend_rejected_break_times_are_not_deleted_on_create_or_edit(
         assert driver.deleted_message_ids() == initial_deletions
         assert edit_message_id not in driver.deleted_message_ids()
         assert driver.session.last_message.message_id == screen_message_id
-        assert "Check the date, time" in driver.session.last_message.text
+        assert "Проверьте дату, время" in driver.session.last_message.text
         unchanged = await db_session.get(Event, existing.id)
         assert unchanged is not None
         assert unchanged.start == datetime(2030, 11, 4, 10)
@@ -699,7 +699,7 @@ async def test_confirmed_weekly_break_deletes_exact_lessons_and_cancels_occurren
         await driver.click("Save break")
         preview_text = driver.session.last_message.text
         assert "One-time lesson" in preview_text
-        assert "Auto break: 5 minutes" in preview_text
+        assert "Auto break: 5 минут" in preview_text
         assert "Automatic break reservation" not in preview_text
         assert "Affected lessons" not in preview_text
         assert "5 нояб." in preview_text
@@ -1251,7 +1251,7 @@ async def test_stale_break_edit_requires_reload_without_replaying_write(
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
         ]
-        assert "This event changed. Reload it before editing." in (
+        assert "Это событие изменилось. Обновите его перед редактированием." in (
             driver.session.last_message.text
         )
         await driver.click("Reload")
@@ -1319,7 +1319,7 @@ async def test_legacy_recurrent_break_edit_preserves_interval_timezone_and_cutof
         )
         inferred_cutoff = date.today() - timedelta(days=60)
         await driver.text(f"{inferred_cutoff.day:02}/{inferred_cutoff.month:02}")
-        assert "is in the next year" in driver.session.last_message.text
+        assert "в следующем году" in driver.session.last_message.text
         await driver.click("Back")
         assert "16:00 - 16:30" in driver.session.last_message.text
         assert "Last break date (inclusive):" in driver.session.last_message.text
@@ -1387,7 +1387,7 @@ async def test_generic_schedule_conflict_does_not_show_displacement_confirmation
         )
         await driver.click("Save break")
         assert (
-            "That time overlaps another scheduled event."
+            "Это время пересекается с другим событием."
             in driver.session.last_message.text
         )
         assert all(
@@ -1492,11 +1492,11 @@ async def test_lost_break_create_response_is_not_replayed(
         )
         await driver.click("Save break")
         unknown = (
-            "The save outcome is unknown. Reload the latest data before trying "
-            "again; do not repeat the action."
+            "Результат сохранения неизвестен. Перезагрузите последние данные перед новой попыткой; "
+            "не повторяйте действие."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{unknown}\n\n"
+            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         assert (
@@ -1515,7 +1515,7 @@ async def test_lost_break_create_response_is_not_replayed(
         )
         await driver.click("Reload")
         assert driver.session.last_message.text.startswith(
-            "<b>⚠️ Attention</b>\nThe break list was reloaded."
+            "<b>⚠️ Внимание</b>\nThe break list was reloaded."
         )
         assert "check it before retrying" in driver.session.last_message.text.casefold()
         assert (
@@ -1612,8 +1612,8 @@ async def test_break_delete_unknown_outcome_stays_on_detail_without_replay(
         await driver.click(_event_button(driver))
         await driver.click("Delete break")
         text = driver.session.last_message.text
-        assert "Attention" in text
-        assert "outcome is unknown" in text
+        assert "Внимание" in text
+        assert "Результат сохранения неизвестен" in text
         labels = _button_labels(driver)
         assert "Reload break" in labels
         assert "Delete break" not in labels
@@ -1643,7 +1643,9 @@ async def test_break_delete_stale_revision_requires_reload(
         await _open_break_list(driver)
         await driver.click(_event_button(driver))
         await driver.click("Delete break")
-        assert "This event changed. Reload it" in driver.session.last_message.text
+        assert "Это событие изменилось. Обновите его перед редактированием." in (
+            driver.session.last_message.text
+        )
         labels = _button_labels(driver)
         assert "Reload break" in labels
         assert "Delete break" not in labels
@@ -1720,12 +1722,12 @@ async def test_break_pickers_offer_only_free_start_and_end_times(
         await _start_picker(driver)
         assert "Choose the break start time." in driver.session.last_message.text
         starts = _times(driver)
-        assert starts[0] == "09:00" and "Next ▶" in _labels(driver)
+        assert starts[0] == "09:00" and "Далее ▶" in _labels(driver)
         assert "10:45" in starts and "12:00" in starts
         assert not {"11:00", "11:15", "11:30", "11:45"} & set(starts)
-        await driver.click("Next ▶")
+        await driver.click("Далее ▶")
         assert _times(driver)[-1] == "17:45"
-        await driver.click("◀ Previous")
+        await driver.click("◀ Назад")
         query = next(
             request.url.params
             for request in requests
@@ -1764,15 +1766,15 @@ async def test_break_picker_five_minute_toggle_persists_and_resets(
     try:
         await _start_picker(driver)
         assert "09:05" not in _times(driver)
-        await driver.click("Show 5-minute times")
+        await driver.click("Показать времена с шагом 5 мин")
         assert _times(driver)[:3] == ["09:00", "09:05", "09:10"]
         await driver.click("Change date")
         await driver.text("05/11/2030")
         assert "09:05" in _times(driver)
         await driver.click("09:05")
         assert _times(driver)[0] == "09:10"
-        assert "Show 15-minute times" in _labels(driver)
-        await driver.click("Show 15-minute times")
+        assert "Показать времена с шагом 15 мин" in _labels(driver)
+        await driver.click("Показать времена с шагом 15 мин")
         assert _times(driver)[0] == "09:15"
         await driver.click("Cancel")
 
@@ -1780,7 +1782,7 @@ async def test_break_picker_five_minute_toggle_persists_and_resets(
         await driver.click(driver.add_break_label)
         await driver.text("05/11/2030")
         assert "09:05" not in _times(driver)
-        assert "Show 5-minute times" in _labels(driver)
+        assert "Показать времена с шагом 5 мин" in _labels(driver)
     finally:
         await _close_bot(driver, http)
 
@@ -1844,7 +1846,7 @@ async def test_break_picker_empty_day_and_outages_offer_retry(
     monkeypatch.setattr(api, "read_available_break_end_times", flaky_end)
     try:
         await _start_picker(driver, "03/11/2030")
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
         assert {"Retry", "Enter time manually"} <= set(_labels(driver))
         await driver.click("Retry")
         assert "No free break times on" in driver.session.last_message.text
@@ -1855,7 +1857,7 @@ async def test_break_picker_empty_day_and_outages_offer_retry(
         await driver.text("04/11/2030")
         assert "09:00" in _times(driver)
         await driver.click("09:00")
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
         assert {"Retry", "Enter time manually", "Change start time"} <= set(
             _labels(driver)
         )

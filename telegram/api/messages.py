@@ -1,87 +1,98 @@
 from typing import Literal
 
+from i18n import t
+
 ErrorContext = Literal[
     "default", "schedule", "scheduling", "settings", "homework", "broadcast"
 ]
 
 
 DEFAULT_ERROR_MESSAGES = {
-    400: "Account inactive or request not allowed.",
-    401: "Authentication failed. Check bot configuration or restart with /start.",
-    403: "Access denied.",
-    404: "Account or invitation not found.",
-    409: "Account already registered.",
-    422: "Invalid settings. Review the values before submitting again.",
+    400: t("api.default.400"),
+    401: t("api.default.401"),
+    403: t("api.default.403"),
+    404: t("api.default.404"),
+    409: t("api.default.409"),
+    422: t("api.default.422"),
 }
 
 
 SCHEDULE_ERROR_MESSAGES = {
-    400: "This account cannot view a schedule.",
-    401: "Schedule authentication failed. Please retry or restart with /start.",
-    403: "This account does not have schedule access.",
-    404: "The linked teacher is not available for schedule viewing.",
-    409: "The linked teacher cannot provide a schedule.",
-    422: "The schedule request or calendar data is invalid.",
+    400: t("api.schedule.400"),
+    401: t("api.schedule.401"),
+    403: t("api.schedule.403"),
+    404: t("api.schedule.404"),
+    409: t("api.schedule.409"),
+    422: t("api.schedule.422"),
 }
 
 
 SCHEDULING_ERROR_MESSAGES = {
-    400: "This scheduling action is not allowed for this account.",
-    401: "Authentication failed. Restart with /start and reload the event.",
-    403: "This account does not have permission to manage this event.",
-    404: "The selected student or event is no longer available.",
-    409: "The request conflicts with the current schedule. Reload and try again.",
-    422: "Check the date, time, and selected student.",
+    400: t("api.scheduling.400"),
+    401: t("api.scheduling.401"),
+    403: t("api.scheduling.403"),
+    404: t("api.scheduling.404"),
+    409: t("api.scheduling.409"),
+    422: t("api.scheduling.422"),
 }
 
 
 SETTINGS_ERROR_MESSAGES = {
-    400: "This account cannot update these settings.",
-    401: "Authentication failed. Reload settings or restart with /start.",
-    403: "This account cannot update the selected profile.",
-    404: "The account or profile is no longer available.",
-    409: "Settings changed or conflict with saved values. Reload and review them.",
-    422: "Invalid settings. Review the values and merged limits before saving.",
+    400: t("api.settings.400"),
+    401: t("api.settings.401"),
+    403: t("api.settings.403"),
+    404: t("api.settings.404"),
+    409: t("api.settings.409"),
+    422: t("api.settings.422"),
 }
 
 
 HOMEWORK_ERROR_MESSAGES = {
-    400: "This homework action is not allowed for this account.",
-    401: "Homework authentication failed. Restart with /start and reload your homework.",
-    403: "This account does not have permission to access this homework.",
-    404: "This homework or attachment is no longer available. Reload the homework list.",
-    409: "Homework changed or was already completed. Reload it before trying again.",
-    413: "This attachment exceeds the allowed 20 MiB file limit.",
-    422: "Check the homework content, attachments, and file limits.",
+    400: t("api.homework.400"),
+    401: t("api.homework.401"),
+    403: t("api.homework.403"),
+    404: t("api.homework.404"),
+    409: t("api.homework.409"),
+    413: t("api.homework.413"),
+    422: t("api.homework.422"),
 }
 
 BROADCAST_ERROR_MESSAGES = {
-    400: "This broadcast action is not allowed for this account.",
-    401: "Broadcast authentication failed. Restart with /start and retry.",
-    403: "This account cannot publish this broadcast.",
-    404: "The broadcast operation was not found.",
-    409: "The broadcast request conflicts with a previous operation.",
-    422: "Review the broadcast text and recipient preview.",
+    400: t("api.broadcast.400"),
+    401: t("api.broadcast.401"),
+    403: t("api.broadcast.403"),
+    404: t("api.broadcast.404"),
+    409: t("api.broadcast.409"),
+    422: t("api.broadcast.422"),
 }
 
 
-STUDENT_SCHEDULE_CONFLICT_MESSAGE = "That time is not available. Choose another time."
+STUDENT_SCHEDULE_CONFLICT_MESSAGE = t("api.student_schedule_conflict")
 
 
+# Keys are backend ``detail`` strings and must stay English; values are shown to users.
 POLICY_ERROR_MESSAGES = {
-    "Teacher work hours are not configured": "The teacher has not configured working hours.",
-    "Teacher working days are not configured": "The teacher has not configured working days.",
-    "Lesson starts on a non-working day": "That date is not one of the teacher's working days.",
-    "Lesson starts before the teacher's work hours": "That time is before the teacher's working hours.",
-    "Lesson ends after the teacher's work hours": "That time is after the teacher's working hours.",
-    "Lesson cannot cross local midnight": "A lesson cannot cross local midnight in the teacher's timezone.",
-    "Students must use the teacher's configured lesson duration": "Use the lesson duration configured by the teacher.",
-    "Default lesson duration is outside the supported range": "The teacher's configured lesson duration is outside the supported range.",
-    "Event overlaps an applicable vacation": "That time falls within an applicable vacation.",
-    "Event overlaps an automatic post-lesson break": "That time overlaps an automatic break reserved after a lesson. Choose another time.",
-    "Automatic post-lesson break overlaps another scheduled event": "The automatic break after this lesson would conflict with another scheduled event. Choose a different time or duration.",
-    "Event overlaps an existing non-lesson event": "That time overlaps another scheduled event.",
-    "Event overlaps an existing event": "That time overlaps another scheduled event.",
+    "Teacher work hours are not configured": t("api.policy.teacher_hours_missing"),
+    "Teacher working days are not configured": t("api.policy.teacher_days_missing"),
+    "Lesson starts on a non-working day": t("api.policy.non_working_day"),
+    "Lesson starts before the teacher's work hours": t("api.policy.before_work_hours"),
+    "Lesson ends after the teacher's work hours": t("api.policy.after_work_hours"),
+    "Lesson cannot cross local midnight": t("api.policy.crosses_midnight"),
+    "Students must use the teacher's configured lesson duration": t(
+        "api.policy.duration_must_match"
+    ),
+    "Default lesson duration is outside the supported range": t(
+        "api.policy.default_duration_range"
+    ),
+    "Event overlaps an applicable vacation": t("api.policy.vacation_overlap"),
+    "Event overlaps an automatic post-lesson break": t(
+        "api.policy.automatic_break_overlap"
+    ),
+    "Automatic post-lesson break overlaps another scheduled event": t(
+        "api.policy.automatic_break_conflict"
+    ),
+    "Event overlaps an existing non-lesson event": t("api.policy.non_lesson_overlap"),
+    "Event overlaps an existing event": t("api.policy.event_overlap"),
 }
 
 

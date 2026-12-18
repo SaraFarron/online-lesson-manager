@@ -199,7 +199,7 @@ async def test_homework_picker_is_teacher_only_and_paginated(
     try:
         await driver.text("/start")
         await driver.click("Homework")
-        assert "Page 1 of 2 (21 students)" in driver.session.last_message.text
+        assert "Страница 1 из 2 (21 students)" in driver.session.last_message.text
         driver.callback_data("Next")
         await driver.click("Next")
         student_choice = next(
@@ -552,7 +552,7 @@ async def test_upload_failure_does_not_publish_assignment(
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
         await driver.document("rejected.pdf", b"not stored")
-        assert "20 MiB" in driver.session.last_message.text
+        assert "20 МиБ" in driver.session.last_message.text
         assert await _student_assignments(api, students[0]) == []
         assert (
             await db_session.scalar(
@@ -609,11 +609,11 @@ async def test_unknown_upload_and_publish_retry_reuses_operation_keys(
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
         await driver.document("retry.pdf", b"same bytes")
-        assert driver.session.last_message.text.startswith("<b>⚠️ Attention</b>\n")
+        assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
         driver.callback_data("Retry upload: retry.pdf")
         await driver.click("Retry upload: retry.pdf")
         await driver.click("Publish assignment")
-        assert driver.session.last_message.text.startswith("<b>⚠️ Attention</b>\n")
+        assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
         driver.callback_data("Retry publish (same operation)")
         await driver.click("Retry publish (same operation)")
 
@@ -653,7 +653,7 @@ async def test_long_assignment_text_paginates_with_feedback_and_edit_in_place(
         await driver.text("   ")
 
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert visible.count("Assignment text cannot be blank.") == 1
         assert "Text (page 1 of 5):" in visible
         assert rendered_utf16_length(visible) <= 4096
@@ -666,7 +666,7 @@ async def test_long_assignment_text_paginates_with_feedback_and_edit_in_place(
 
         await driver.click("Next text")
         visible = driver.session.last_message.text
-        assert visible.startswith("<b>❌ Error</b>\n")
+        assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "Text (page 2 of 5):" in visible
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
@@ -735,7 +735,7 @@ async def test_assignment_text_delete_failure_warns_and_keeps_draft(
         driver.session.delete_failure = "Bad Request: message to delete not found"
         await driver.text("Keep this draft")
         text = driver.session.last_message.text
-        assert "Text accepted, but Telegram could not remove your message" in text
+        assert "Ввод принят, но Telegram не смог удалить ваше сообщение" in text
         assert "Keep this draft" in text
         assert "Publish assignment" in _labels(driver)
     finally:

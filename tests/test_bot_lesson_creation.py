@@ -200,7 +200,7 @@ async def test_teacher_books_student_and_omits_default_duration(
         await driver.click("Change assignee")
         await driver.click("Alice Learner")
         await driver.click("One time")
-        assert "Uses the default duration: 45 minutes." in (
+        assert "Uses the default duration: 45 минут." in (
             driver.session.last_message.text
         )
         assert "Choose lesson duration" not in driver.session.last_message.text
@@ -213,21 +213,21 @@ async def test_teacher_books_student_and_omits_default_duration(
         await driver.click("Enter time manually")
         await driver.text("25:00")
         assert len(driver.deleted_message_ids()) == deleted_count
-        assert "Hour must be 0–23" in driver.session.last_message.text
+        assert "Часы должны быть от 0 до 23" in driver.session.last_message.text
         await driver.text("10:00")
         assert "Timezone: UTC" in driver.session.last_message.text
         assert "New lesson at Вт, 20 октября" in driver.session.last_message.text
         assert "10:00 - 10:45" in driver.session.last_message.text
         assert "2026-10-20" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
-        assert "Autobreak after new lesson: 5 minutes" in (
+        assert "Autobreak after new lesson: 5 минут" in (
             driver.session.last_message.text
         )
         await driver.click("Change assignee")
         assert "Current assignee: Alice Learner." in driver.session.last_message.text
         await driver.click("Back")
         assert "Review lesson for Alice Learner" in driver.session.last_message.text
-        assert "Autobreak after new lesson: 5 minutes" in (
+        assert "Autobreak after new lesson: 5 минут" in (
             driver.session.last_message.text
         )
         submit = driver.callback_data("Create lesson")
@@ -277,15 +277,13 @@ async def test_failed_optional_student_picker_does_not_block_personal_booking(
             request.url.path == "/api/v1/auth/teacher/students" for request in requests
         )
         await driver.click("Change assignee")
-        assert "Backend unavailable" in driver.session.last_message.text
+        assert "Бэкенд недоступен" in driver.session.last_message.text
         assert "personal lesson is assigned to you by default" in (
             driver.session.last_message.text
         )
 
         await driver.click("One time")
-        assert "Uses the default duration: 1 hour." in (
-            driver.session.last_message.text
-        )
+        assert "Uses the default duration: 1 час." in (driver.session.last_message.text)
         await driver.text("20/10/2026")
         await driver.click("Enter time manually")
         await driver.text("10:00")
@@ -318,16 +316,14 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
             driver.session.last_message.text
         )
         await driver.click("Weekly")
-        assert "Uses the default duration: 1 hour." in (
-            driver.session.last_message.text
-        )
+        assert "Uses the default duration: 1 час." in (driver.session.last_message.text)
         await driver.click("Change duration")
         await driver.click("Custom duration")
         await driver.text("45")
-        assert "Selected duration: 45 minutes." in driver.session.last_message.text
+        assert "Selected duration: 45 минут." in driver.session.last_message.text
         await driver.click("Change duration")
         await driver.click("Back")
-        assert "Selected duration: 45 minutes." in driver.session.last_message.text
+        assert "Selected duration: 45 минут." in driver.session.last_message.text
         assert "Timezone:" not in driver.session.last_message.text
         assert "UTC" not in driver.session.last_message.text
         await pick_weekday_start(driver, date(2026, 10, 20))
@@ -360,11 +356,11 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         assert "Custom duration applies only to this lesson or series" in (
             driver.session.last_message.text
         )
-        assert "Autobreak after each lesson: 5 minutes" in (
+        assert "Autobreak after each lesson: 5 минут" in (
             driver.session.last_message.text
         )
         await driver.click("Change duration")
-        await driver.click("Use default (1 hour)")
+        await driver.click("Use default (1 час)")
         assert "Weekly through Вт, 27 октября" in (driver.session.last_message.text)
         await driver.click("Change duration")
         await driver.click("Custom duration")
@@ -473,7 +469,7 @@ async def test_lesson_time_cleanup_reports_expected_deletion_failure(
 
         assert accepted_message_id in driver.deleted_message_ids()
         assert driver.session.last_message.message_id == screen_message_id
-        assert "Time accepted, but Telegram could not remove your message." in (
+        assert "Ввод принят, но Telegram не смог удалить ваше сообщение." in (
             driver.session.last_message.text
         )
         assert "10:00 - 11:00" in driver.session.last_message.text
@@ -512,7 +508,7 @@ async def test_invalid_or_backend_rejected_lesson_times_are_not_deleted(
         await driver.click("Enter time manually")
         await driver.text("25:61")
         assert driver.deleted_message_ids() == initial_deletions
-        assert "hour must be 0–23" in driver.session.last_message.text.lower()
+        assert "часы должны быть от 0 до 23" in driver.session.last_message.text.lower()
 
         rejected_message_id = driver.update_id + 1
         await driver.text("10:00")
@@ -520,9 +516,9 @@ async def test_invalid_or_backend_rejected_lesson_times_are_not_deleted(
         assert invalid_message_id not in driver.deleted_message_ids()
         assert rejected_message_id not in driver.deleted_message_ids()
         expected_error = (
-            "Check the date, time, and selected student."
+            "Проверьте дату, время и выбранного ученика."
             if failure_status == 422
-            else "Backend unavailable."
+            else "Бэкенд недоступен."
         )
         assert expected_error in driver.session.last_message.text
     finally:
@@ -556,7 +552,7 @@ async def test_dst_gap_lesson_time_is_deleted_after_backend_resolution(
         await driver.click("Add lesson")
         await driver.click("One time")
         await driver.text("14/03/2027")
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
         await driver.click("Enter time manually")
         time_message_id = driver.update_id + 1
         await driver.text("02:30")
@@ -587,7 +583,7 @@ async def test_lesson_date_cleanup_preserves_invalid_input_and_reports_failures(
 
         screen_message_id = driver.session.last_message.message_id
         await driver.text("31/02/2026")
-        assert "valid calendar date" in driver.session.last_message.text
+        assert "Введите корректную календарную дату" in driver.session.last_message.text
         assert driver.deleted_message_ids() == []
         assert driver.session.last_message.message_id == screen_message_id
 
@@ -596,14 +592,14 @@ async def test_lesson_date_cleanup_preserves_invalid_input_and_reports_failures(
         await driver.text("19/10")
         assert driver.deleted_message_ids() == [expected_message_id]
         cleanup_warning = (
-            "Date accepted, but Telegram could not remove your message. "
-            "Delete it manually if needed."
+            "Ввод принят, но Telegram не смог удалить ваше сообщение. "
+            "Удалите его вручную, если нужно."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{cleanup_warning}\n\n"
+            f"<b>⚠️ Внимание</b>\n{cleanup_warning}\n\n"
         )
         assert driver.session.last_message.text.count(cleanup_warning) == 1
-        assert "next year" in driver.session.last_message.text
+        assert "в следующем году" in driver.session.last_message.text
         assert "Could not delete accepted date input" in caplog.text
 
         await driver.click("Confirm date")
@@ -641,9 +637,7 @@ async def test_student_books_self_weekly_without_duration_or_subject_forgery(
             for button in row
         ]
         await driver.click("Weekly")
-        assert "Uses the default duration: 1 hour." in (
-            driver.session.last_message.text
-        )
+        assert "Uses the default duration: 1 час." in (driver.session.last_message.text)
         assert "Change duration" not in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
@@ -728,7 +722,7 @@ async def test_policy_rejection_keeps_review_editable(
         await driver.text("06:00")
         await driver.click("Create lesson")
 
-        assert "before the teacher&#x27;s working hours" in (
+        assert "раньше рабочих часов преподавателя" in (
             driver.session.last_message.text
         )
         await driver.click("Change date")
@@ -765,7 +759,7 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
         await driver.click("Create lesson")
 
         rejected = driver.session.last_message.text
-        reason = "That time is after the teacher&#x27;s working hours."
+        reason = "Это время позже рабочих часов преподавателя."
         assert driver.session.last_message.message_id == review_message_id
         rejection_calls = driver.session.calls[calls_before_rejection:]
         assert not any(call.__api_method__ == "sendMessage" for call in rejection_calls)
@@ -783,9 +777,9 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
             == send_count
         )
-        assert rejected.startswith(f"<b>❌ Error</b>\n{reason}\n\n")
+        assert rejected.startswith(f"<b>❌ Ошибка</b>\n{reason}\n\n")
         assert rejected.count(reason) == 1
-        assert rejected.index("❌ Error") < rejected.index("Review lesson")
+        assert rejected.index("❌ Ошибка") < rejected.index("Review lesson")
         assert driver.callback_data("Change time")
         assert not list((await db_session.scalars(select(RecurrentEvent))).all())
         assert (
@@ -824,7 +818,7 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
             == send_count
         )
-        assert repeated_rejection.startswith(f"<b>❌ Error</b>\n{reason}\n\n")
+        assert repeated_rejection.startswith(f"<b>❌ Ошибка</b>\n{reason}\n\n")
         assert repeated_rejection.count(reason) == 1
         assert driver.callback_data("Change time")
         assert not list((await db_session.scalars(select(RecurrentEvent))).all())
@@ -837,7 +831,7 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
         series = list((await db_session.scalars(select(RecurrentEvent))).all())
         assert len(series) == 1
         assert driver.session.last_message.message_id == review_message_id
-        assert "❌ Error" not in driver.session.last_message.text
+        assert "❌ Ошибка" not in driver.session.last_message.text
         assert "That time is after the teacher's working hours." not in (
             driver.session.last_message.text
         )
@@ -880,11 +874,11 @@ async def test_lost_create_response_requires_schedule_reload_without_retry(
         await driver.click("Create lesson")
 
         unknown = (
-            "The save outcome is unknown. Reload the latest data before trying "
-            "again; do not repeat the action."
+            "Результат сохранения неизвестен. Перезагрузите последние данные перед новой "
+            "попыткой; не повторяйте действие."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{unknown}\n\n"
+            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         assert driver.callback_data("Reload schedule")
@@ -930,7 +924,7 @@ async def test_concurrent_schedule_change_shows_error_and_requires_reload(
         await driver.text("12:00")
         await driver.click("Create lesson")
 
-        assert "schedule is being changed" in driver.session.last_message.text
+        assert "Расписание меняется" in driver.session.last_message.text
         assert driver.callback_data("Reload schedule")
         assert not list((await db_session.scalars(select(Event))).all())
         assert (
@@ -980,10 +974,10 @@ async def test_automatic_break_conflict_is_actionable_in_booking_review(
         await driver.click("Create lesson")
 
         assert (
-            "That time overlaps an automatic break reserved after a lesson."
+            "пересекается с автоматическим перерывом после урока"
             in driver.session.last_message.text
         )
-        assert "Choose another time." in driver.session.last_message.text
+        assert "Выберите другое время." in driver.session.last_message.text
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
         await _close_bot(driver, http)
@@ -1020,7 +1014,7 @@ async def test_student_automatic_break_conflict_does_not_reveal_break(
         assert "break" not in driver.session.last_message.text.lower()
         await driver.click("Create lesson")
 
-        assert "That time is not available." in driver.session.last_message.text
+        assert "Это время недоступно." in driver.session.last_message.text
         assert "break" not in driver.session.last_message.text.lower()
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
@@ -1059,10 +1053,10 @@ async def test_new_automatic_break_conflict_is_not_misreported_as_existing_break
         await driver.click("Create lesson")
 
         assert (
-            "The automatic break after this lesson would conflict with another "
-            "scheduled event."
+            "Автоматический перерыв после этого урока будет конфликтовать с другим "
+            "событием."
         ) in driver.session.last_message.text
-        assert "Choose a different time or duration." in (
+        assert "Выберите другое время или продолжительность." in (
             driver.session.last_message.text
         )
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
@@ -1127,9 +1121,11 @@ async def test_time_picker_offers_only_free_times_and_reaches_review(
         assert labels[:4] == ["09:00", "09:15", "09:30", "09:45"]
         assert "10:00" not in labels and "11:00" not in labels
         assert "12:00" not in labels and "12:15" in labels
-        assert {"Show 5-minute times", "Enter time manually", "Change date"} <= set(
-            labels
-        )
+        assert {
+            "Показать времена с шагом 5 мин",
+            "Enter time manually",
+            "Change date",
+        } <= set(labels)
         grid_rows = [
             row
             for row in driver.session.last_message.reply_markup.inline_keyboard
@@ -1171,27 +1167,27 @@ async def test_time_picker_paginates_and_toggles_five_minute_grid(
         await _to_time_picker(driver)
         labels = _labels(driver)
         assert "09:00" in labels and "14:45" in labels and "15:00" not in labels
-        assert "Next ▶" in labels and "◀ Previous" not in labels
-        await driver.click("Next ▶")
+        assert "Далее ▶" in labels and "◀ Назад" not in labels
+        await driver.click("Далее ▶")
         labels = _labels(driver)
         assert "15:00" in labels and "17:00" in labels and "17:15" not in labels
-        assert "◀ Previous" in labels and "Next ▶" not in labels
-        await driver.click("◀ Previous")
+        assert "◀ Назад" in labels and "Далее ▶" not in labels
+        await driver.click("◀ Назад")
         assert "09:00" in _labels(driver)
 
-        await driver.click("Show 5-minute times")
+        await driver.click("Показать времена с шагом 5 мин")
         labels = _labels(driver)
         assert labels[:3] == ["09:00", "09:05", "09:10"]
-        assert "Show 15-minute times" in labels
+        assert "Показать времена с шагом 15 мин" in labels
         await driver.click("Change date")
         await driver.text("21/10/2026")
         labels = _labels(driver)
-        assert "09:05" in labels and "Show 15-minute times" in labels
-        await driver.click("Show 15-minute times")
+        assert "09:05" in labels and "Показать времена с шагом 15 мин" in labels
+        await driver.click("Показать времена с шагом 15 мин")
         assert "09:05" not in _labels(driver)
-        assert "Show 5-minute times" in _labels(driver)
+        assert "Показать времена с шагом 5 мин" in _labels(driver)
 
-        await driver.click("Show 5-minute times")
+        await driver.click("Показать времена с шагом 5 мин")
         await driver.click("Cancel")
         await driver.click("Add lesson")
         await driver.click("One time")
@@ -1244,16 +1240,16 @@ async def test_duration_change_reloads_time_picker(
     )
     try:
         await _to_time_picker(driver)
-        await driver.click("Next ▶")
+        await driver.click("Далее ▶")
         assert "17:00" in _labels(driver)
-        await driver.click("◀ Previous")
+        await driver.click("◀ Назад")
         await driver.click("09:00")
         await driver.click("Change duration")
         await driver.click("Custom duration")
         await driver.text("90")
         assert "Review lesson" in driver.session.last_message.text
         await driver.click("Change time")
-        await driver.click("Next ▶")
+        await driver.click("Далее ▶")
         labels = _labels(driver)
         assert "16:30" in labels and "16:45" not in labels and "17:00" not in labels
         durations = [
@@ -1286,12 +1282,12 @@ async def test_time_picker_outage_offers_retry_and_manual_entry(
     monkeypatch.setattr(api, "read_available_start_times", flaky)
     try:
         await _to_time_picker(driver)
-        assert "Backend unavailable." in driver.session.last_message.text
+        assert "Бэкенд недоступен." in driver.session.last_message.text
         labels = _labels(driver)
         assert {"Retry", "Enter time manually", "Change date"} <= set(labels)
         assert not any(label[:1].isdigit() for label in labels)
         await driver.click("Retry")
-        assert "Backend unavailable." not in driver.session.last_message.text
+        assert "Бэкенд недоступен." not in driver.session.last_message.text
         assert "09:00" in _labels(driver)
         assert "Retry" not in _labels(driver)
     finally:
@@ -1320,7 +1316,7 @@ async def test_time_picker_labels_dst_fold_once(
         assert not any("(2nd)" in label for label in labels)
         assert labels.count("01:45 (1st)") == 1
         await driver.click("01:30 (1st)")
-        assert "first occurrence" in driver.session.last_message.text
+        assert "первое вхождение" in driver.session.last_message.text
         await driver.click("Create lesson")
         created = (await db_session.scalars(select(Event))).one()
         assert created.start == datetime(2026, 11, 1, 5, 30)

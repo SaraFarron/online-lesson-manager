@@ -20,21 +20,21 @@ async def test_editable_screens_and_input() -> None:
         assert driver.callback_data("Timezone").endswith("\x1dtimezone")
         await driver.click("Timezone")
         await driver.text("Invalid/Zone")
-        assert "valid IANA timezone" in driver.session.last_message.text
+        assert "корректный часовой пояс IANA" in driver.session.last_message.text
         await driver.text("Asia/Bangkok")
         assert "Asia/Bangkok" in driver.session.last_message.text
         await driver.click("Timezone")
         for label in (
-            "London",
-            "Belgrade",
-            "Moscow",
-            "Krasnoyarsk",
-            "China",
-            "Vladivostok",
+            "Лондон",
+            "Белград",
+            "Москва",
+            "Красноярск",
+            "Шанхай",
+            "Владивосток",
             "Use UTC",
         ):
             assert driver.callback_data(label)
-        await driver.click("China")
+        await driver.click("Шанхай")
         assert "Timezone: Asia/Shanghai" in driver.session.last_message.text
         await driver.click("Timezone")
         await driver.text("Asia/Bangkok")

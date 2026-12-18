@@ -246,7 +246,7 @@ async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only
         await driver.click("Change lesson reminder")
         await driver.click("Hours")
         await driver.text("11")
-        assert "between 1 and 10" in driver.session.last_message.text
+        assert "от 1 до 10" in driver.session.last_message.text
         await driver.text("2")
         await driver.click("Change homework reminder")
         await driver.text("5")
@@ -469,7 +469,7 @@ async def test_settings_write_with_lost_response_is_not_replayed(
             "trying again; the write will not be repeated."
         )
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Attention</b>\n{unknown}\n\n"
+            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         assert (
@@ -517,11 +517,11 @@ async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failu
         await driver.text("55")
         await driver.click("Save teacher settings")
         assert driver.session.last_message.text.startswith(
-            "<b>❌ Error</b>\nBackend unavailable. Please retry shortly; "
-            "no offline login is possible.\n\n"
+            "<b>❌ Ошибка</b>\nБэкенд недоступен. Повторите попытку позже; "
+            "вход без сервера невозможен.\n\n"
         )
-        assert driver.session.last_message.text.index("❌ Error") < (
-            driver.session.last_message.text.index("⚠️ Attention")
+        assert driver.session.last_message.text.index("❌ Ошибка") < (
+            driver.session.last_message.text.index("⚠️ Внимание")
         )
         assert "Teacher settings saved." in driver.session.last_message.text
         assert "could not be reloaded" in driver.session.last_message.text

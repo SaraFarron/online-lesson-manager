@@ -11,6 +11,7 @@ from aiogram_dialog.widgets.kbd import Button, Group, Row, Select
 from aiogram_dialog.widgets.kbd.base import Keyboard
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import t
 from telegram.api import ResolvedLocalInstant
 
 SLOT_PAGE_SIZE = 24
@@ -89,9 +90,9 @@ def slot_picker_data(data: dict[str, Any]) -> dict[str, Any]:
         "has_previous_slots": skip > 0,
         "has_next_slots": skip + len(page) < len(options),
         "slot_toggle_label": (
-            "Show 5-minute times"
+            t("shared.slot_toggle_5")
             if step == DEFAULT_SLOT_STEP
-            else "Show 15-minute times"
+            else t("shared.slot_toggle_15")
         ),
     }
 
@@ -137,13 +138,13 @@ def slot_picker_widgets(*, on_select: Any, on_toggle_step: Any) -> tuple[Keyboar
         ),
         Row(
             Button(
-                Const("◀ Previous"),
+                Const(t("shared.slot_previous")),
                 id="slot_previous",
                 on_click=_previous_page,
                 when="has_previous_slots",
             ),
             Button(
-                Const("Next ▶"),
+                Const(t("shared.slot_next")),
                 id="slot_next",
                 on_click=_next_page,
                 when="has_next_slots",

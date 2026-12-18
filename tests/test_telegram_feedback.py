@@ -6,7 +6,7 @@ def test_feedback_block_escapes_reason_and_keeps_multiline_text() -> None:
 Second line 😀"""
 
     assert feedback_block(error=error) == (
-        "<b>❌ Error</b>\n"
+        "<b>❌ Ошибка</b>\n"
         "&lt;unexpected&gt; &amp; &quot;quoted&quot; &#x27;text&#x27;\n"
         "Second line 😀\n\n"
     )
@@ -14,10 +14,10 @@ Second line 😀"""
 
 def test_feedback_block_renders_warning_and_combined_feedback_in_order() -> None:
     assert feedback_block(warning="The result is unknown.") == (
-        "<b>⚠️ Attention</b>\nThe result is unknown.\n\n"
+        "<b>⚠️ Внимание</b>\nThe result is unknown.\n\n"
     )
     assert feedback_block(error="Rejected", warning="Result unknown") == (
-        "<b>❌ Error</b>\nRejected\n\n<b>⚠️ Attention</b>\nResult unknown\n\n"
+        "<b>❌ Ошибка</b>\nRejected\n\n<b>⚠️ Внимание</b>\nResult unknown\n\n"
     )
 
 

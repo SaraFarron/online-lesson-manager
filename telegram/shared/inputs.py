@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from i18n import t
+from i18n import plural, t
 from telegram.api import LocalIntervalResolution
 
 # Monday-first, indexed by ``date.weekday()``; the ISO number is index + 1.
@@ -22,9 +22,9 @@ _SCHEDULE_CLOCK_PATTERN = re.compile(r"[0-9]{1,2}(?::| )[0-9]{1,2}")
 def format_working_days(days: Sequence[int]) -> str:
     ordered = sorted(set(days))
     if any(day < 1 or day > 7 for day in ordered):
-        raise ValueError("Working days must use ISO weekday numbers from 1 to 7.")
+        raise ValueError(t("shared.working_days_invalid"))
     if not ordered:
-        return "None"
+        return t("shared.none")
 
     ranges: list[tuple[int, int]] = []
     start = end = ordered[0]
@@ -47,15 +47,13 @@ def format_working_days(days: Sequence[int]) -> str:
 
 def format_duration(minutes: int) -> str:
     if minutes < 0:
-        raise ValueError("Duration cannot be negative.")
+        raise ValueError(t("shared.duration_negative"))
     hours, remaining_minutes = divmod(minutes, 60)
     parts = []
     if hours:
-        parts.append(f"{hours} {'hour' if hours == 1 else 'hours'}")
+        parts.append(plural("shared.duration.hours", hours))
     if remaining_minutes or not hours:
-        parts.append(
-            f"{remaining_minutes} {'minute' if remaining_minutes == 1 else 'minutes'}"
-        )
+        parts.append(plural("shared.duration.minutes", remaining_minutes))
     return " ".join(parts)
 
 
@@ -78,9 +76,7 @@ def parse_schedule_date(value: str, today: date) -> ParsedScheduleDate:
         if match is not None:
             break
     if match is None:
-        raise ValueError(
-            "Enter a date as DD MM, DD:MM or DD/MM, optionally followed by a year."
-        )
+        raise ValueError(t("shared.date_format_hint"))
 
     day, month = int(match["day"]), int(match["month"])
     explicit_year = match["year"]
@@ -96,9 +92,7 @@ def parse_schedule_date(value: str, today: date) -> ParsedScheduleDate:
         try:
             candidate = _calendar_date(today.year + 1, month, day)
         except ValueError as exc:
-            raise ValueError(
-                "This date does not occur next year; enter an explicit year."
-            ) from exc
+            raise ValueError(t("shared.date_next_year_missing")) from exc
         return ParsedScheduleDate(candidate, inferred_year=True, reference_date=today)
     return ParsedScheduleDate(candidate, inferred_year=False, reference_date=today)
 
@@ -107,7 +101,7 @@ def _calendar_date(year: int, month: int, day: int) -> date:
     try:
         return date(year, month, day)
     except (OverflowError, ValueError) as exc:
-        raise ValueError("Enter a valid calendar date.") from exc
+        raise ValueError(t("shared.date_invalid")) from exc
 
 
 def format_schedule_date_confirmation(
@@ -117,8 +111,8 @@ def format_schedule_date_confirmation(
         parsed.value, reference_date=parsed.reference_date, weekday=weekday
     )
     if parsed.requires_confirmation:
-        return f"{human_date} is in the next year. Confirm this date or go back."
-    return f"Date: {human_date}"
+        return t("shared.date_next_year_confirm", date=human_date)
+    return t("shared.date_label", date=human_date)
 
 
 def _month_name(month: int, *, short: bool) -> str:
@@ -267,13 +261,13 @@ def _format_fold(value: datetime) -> str:
     second = value.replace(fold=1).utcoffset()
     if first == second:
         return ""
-    return " (first occurrence)" if value.fold == 0 else " (second occurrence)"
+    return t("shared.fold_first") if value.fold == 0 else t("shared.fold_second")
 
 
 def parse_schedule_time(value: str) -> str:
     value = value.strip()
     if _SCHEDULE_CLOCK_PATTERN.fullmatch(value) is None:
-        raise ValueError("Enter a time as HH:MM or HH MM.")
+        raise ValueError(t("shared.time_hint"))
     return parse_clock(value)
 
 
@@ -294,9 +288,9 @@ def format_local_interval_review(
         try:
             end_utc = start.utc + timedelta(minutes=duration_minutes)
         except OverflowError as exc:
-            raise ValueError("Lesson duration is outside the supported range.") from exc
+            raise ValueError(t("shared.lesson_duration_range")) from exc
         if end_utc <= start.utc:
-            raise ValueError("Lesson duration must be positive.")
+            raise ValueError(t("shared.lesson_duration_positive"))
         zone = ZoneInfo(resolution.timezone)
         start_local = start.utc.astimezone(zone)
         end_local = end_utc.astimezone(zone)
@@ -307,22 +301,25 @@ def format_local_interval_review(
     interval = format_local_interval(
         start_local, end_local, reference_date=reference_date
     )
-    return f"{interval}\nTimezone: {resolution.timezone}"
+    return t("shared.timezone_label", interval=interval, timezone=resolution.timezone)
 
 
 TIMEZONE_PRESETS = (
-    ("London", "Europe/London"),
-    ("Belgrade", "Europe/Belgrade"),
-    ("Moscow", "Europe/Moscow"),
-    ("Krasnoyarsk", "Asia/Krasnoyarsk"),
-    ("China", "Asia/Shanghai"),
-    ("Vladivostok", "Asia/Vladivostok"),
+    ("shared.timezone_preset.london", "Europe/London"),
+    ("shared.timezone_preset.belgrade", "Europe/Belgrade"),
+    ("shared.timezone_preset.moscow", "Europe/Moscow"),
+    ("shared.timezone_preset.krasnoyarsk", "Asia/Krasnoyarsk"),
+    ("shared.timezone_preset.shanghai", "Asia/Shanghai"),
+    ("shared.timezone_preset.vladivostok", "Asia/Vladivostok"),
 )
 
 
 def timezone_preset_items() -> list[tuple[str, str]]:
     """Button label and item ID (preset index) pairs for timezone selection."""
-    return [(label, str(index)) for index, (label, _) in enumerate(TIMEZONE_PRESETS)]
+    return [
+        (t(label_key), str(index))
+        for index, (label_key, _) in enumerate(TIMEZONE_PRESETS)
+    ]
 
 
 def parse_timezone(value: str) -> str:
@@ -330,28 +327,26 @@ def parse_timezone(value: str) -> str:
     try:
         ZoneInfo(value)
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise ValueError(
-            "Enter a valid IANA timezone, for example Asia/Bangkok."
-        ) from exc
+        raise ValueError(t("shared.timezone_invalid")) from exc
     return value
 
 
 def parse_clock(value: str) -> str:
     match = re.fullmatch(r"([0-9]{1,2})[ :/]([0-9]{1,2})", value.strip())
     if match is None:
-        raise ValueError("Enter a time as HH:MM, HH MM or HH/MM.")
+        raise ValueError(t("shared.time_hint_flexible"))
     hour, minute = map(int, match.groups())
     if hour > 23 or minute > 59:
-        raise ValueError("Hour must be 0–23 and minute 0–59.")
+        raise ValueError(t("shared.clock_range"))
     return f"{hour:02d}:{minute:02d}"
 
 
 def parse_integer(value: str, minimum: int = 1, maximum: int = 2**31 - 1) -> int:
     if re.fullmatch(r"[0-9]+", value.strip()) is None:
-        raise ValueError("Enter a whole number.")
+        raise ValueError(t("shared.whole_number"))
     number = int(value)
     if not minimum <= number <= maximum:
-        raise ValueError(f"Value must be between {minimum} and {maximum}.")
+        raise ValueError(t("shared.value_range", minimum=minimum, maximum=maximum))
     return number
 
 

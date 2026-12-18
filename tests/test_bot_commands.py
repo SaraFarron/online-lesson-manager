@@ -125,7 +125,7 @@ async def test_commands_report_unavailable_backend(bot_service_key) -> None:
         driver = BotDriver(build_dispatcher(BackendClient(http, bot_service_key)))
         try:
             await driver.text("/settings")
-            assert "Backend unavailable" in driver.session.last_message.text
+            assert "Бэкенд недоступен" in driver.session.last_message.text
             assert "Send /start to retry" in driver.session.last_message.text
         finally:
             await driver.close()

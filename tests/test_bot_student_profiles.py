@@ -318,13 +318,13 @@ async def test_teacher_student_profile_lists_paginate(
     try:
         await driver.text("/start")
         await driver.click("Students")
-        assert "Page 1 of 2 · 21 student(s)" in driver.session.last_message.text
+        assert "Страница 1 из 2 · 21 student(s)" in driver.session.last_message.text
         assert _row_sizes(driver)[:20] == [1] * 20
         await driver.click("Next")
-        assert "Page 2 of 2 · 21 student(s)" in driver.session.last_message.text
+        assert "Страница 2 из 2 · 21 student(s)" in driver.session.last_message.text
         assert any("Learner 20" in label for label in _button_labels(driver))
         await driver.click("Previous")
-        assert "Page 1 of 2 · 21 student(s)" in driver.session.last_message.text
+        assert "Страница 1 из 2 · 21 student(s)" in driver.session.last_message.text
         assert first_student.full_name in driver.session.last_message.text
         await driver.click(first_student.full_name)
         assert "Homework:" not in driver.session.last_message.text
@@ -368,7 +368,9 @@ async def test_ambiguous_student_removal_retries_same_operation(
         await driver.click(_button_with_prefix(driver, "Retry Learner"))
         await driver.click("Remove student")
         await driver.click("Confirm removal")
-        assert "outcome is unknown" in driver.session.last_message.text.lower()
+        assert (
+            "результат удаления неизвестен" in driver.session.last_message.text.lower()
+        )
         assert "Retry same confirmation" in _button_labels(driver)
         await db_session.refresh(student)
         assert student.teacher_id is None
