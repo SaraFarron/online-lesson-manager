@@ -174,9 +174,14 @@ async def settings_command(message: Message, dialog_manager: DialogManager) -> N
 
 
 async def vacations_command(message: Message, dialog_manager: DialogManager) -> None:
-    await _open_from_command(
-        message, dialog_manager, start_vacation_management, "Vacations"
-    )
+    sender = message.from_user
+    if sender is None:
+        return
+
+    async def starter(view: SessionView, manager: DialogManager) -> None:
+        await start_vacation_management(view, manager, sender.id, message.chat.id)
+
+    await _open_from_command(message, dialog_manager, starter, "Vacations")
 
 
 async def stale_callback(event: ErrorEvent) -> bool:

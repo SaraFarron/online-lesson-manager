@@ -41,7 +41,6 @@ STUDENT_PAGE_SIZE = 20
 class VacationScreens(StatesGroup):
     menu = State()
     subject = State()
-    events = State()
     detail = State()
     start_date = State()
     confirm_date = State()
@@ -50,9 +49,26 @@ class VacationScreens(StatesGroup):
     confirm_delete = State()
 
 
-async def start_vacation_management(view: SessionView, manager: DialogManager) -> None:
+async def start_vacation_management(
+    view: SessionView, manager: DialogManager, sender_id: int, chat_id: int
+) -> None:
     if view.account.role not in {"TEACHER", "STUDENT"}:
         raise ValueError("This account cannot manage vacations")
+    items: list[dict[str, Any]] = []
+    total = 0
+    error = ""
+    try:
+        page = await backend(manager).read_unified_management_page(
+            sender_id,
+            chat_id,
+            "vacations",
+            limit=VACATION_PAGE_SIZE,
+        )
+    except (BackendError, BackendUnavailable) as exc:
+        error = str(exc)
+    else:
+        items = [item.model_dump(mode="json") for item in page.items]
+        total = page.total
     await manager.start(
         VacationScreens.menu,
         data={
@@ -61,10 +77,10 @@ async def start_vacation_management(view: SessionView, manager: DialogManager) -
             "account_id": str(view.account.id),
             "is_teacher": view.account.role == "TEACHER",
             "skip": 0,
-            "items": [],
-            "total": 0,
+            "items": items,
+            "total": total,
             "detail": None,
-            "error": "",
+            "error": error,
             "warning": "",
             "notice": "",
             "form_action": None,
@@ -153,13 +169,7 @@ async def _load_page(
             error="",
             warning="",
         )
-    await manager.switch_to(VacationScreens.events, show_mode=ShowMode.EDIT)
-
-
-async def open_vacation_list(
-    callback: CallbackQuery, _button: Button, manager: DialogManager
-) -> None:
-    await _load_page(callback, manager, 0)
+    await manager.switch_to(VacationScreens.menu, show_mode=ShowMode.EDIT)
 
 
 async def begin_create(
@@ -871,9 +881,9 @@ async def reload_vacations(
 
 
 async def back_to_menu(
-    _callback: CallbackQuery, _button: Button, manager: DialogManager
+    callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
-    await manager.switch_to(VacationScreens.menu, show_mode=ShowMode.EDIT)
+    await _load_page(callback, manager, int(manager.dialog_data.get("skip", 0)))
 
 
 async def back_to_list(
@@ -892,16 +902,6 @@ async def return_home(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
     await open_home(manager, SessionView.model_validate(manager.dialog_data["view"]))
-
-
-async def menu_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
-    return {
-        "feedback": feedback_block(
-            error=str(dialog_manager.dialog_data.get("error", "")),
-            warning=str(dialog_manager.dialog_data.get("warning", "")),
-        ),
-        "notice": escape(str(dialog_manager.dialog_data.get("notice", ""))),
-    }
 
 
 async def list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
@@ -1033,13 +1033,42 @@ def build_vacation_dialog() -> Dialog:
     return Dialog(
         Window(
             Format(
-                "{feedback}Vacations hide overlapping events but do not delete them."
+                "{feedback}Vacations hide overlapping events but do not delete them.\n"
+                "{empty_state}\n{notice}\nTimezone: {timezone}"
             ),
-            Button(Const("Vacation list"), id="list", on_click=open_vacation_list),
+            Column(
+                Select(
+                    Format("{item[0]}"),
+                    id="vacation",
+                    item_id_getter=lambda item: item[1],
+                    items="events",
+                    on_click=select_vacation,
+                )
+            ),
+            Row(
+                Button(
+                    Const("◀ Previous"),
+                    id="previous",
+                    on_click=previous_vacations,
+                    when="has_previous",
+                ),
+                Button(
+                    Const("Next ▶"),
+                    id="next",
+                    on_click=next_vacations,
+                    when="has_next",
+                ),
+            ),
             Button(Const("Add vacation"), id="add", on_click=begin_create),
+            Button(
+                Const("Reload vacations"),
+                id="reload",
+                on_click=reload_vacations,
+                when="can_reload",
+            ),
             Button(Const("Back to home"), id="home", on_click=return_home),
             state=VacationScreens.menu,
-            getter=menu_data,
+            getter=list_data,
         ),
         Window(
             Format("{feedback}Current vacation: {subject_label}\n{page}"),
@@ -1074,42 +1103,6 @@ def build_vacation_dialog() -> Dialog:
             Button(Const("Back"), id="back", on_click=cancel_subject_picker),
             state=VacationScreens.subject,
             getter=subject_data,
-        ),
-        Window(
-            Format("{feedback}{empty_state}\n{notice}\nTimezone: {timezone}"),
-            Column(
-                Select(
-                    Format("{item[0]}"),
-                    id="vacation",
-                    item_id_getter=lambda item: item[1],
-                    items="events",
-                    on_click=select_vacation,
-                )
-            ),
-            Row(
-                Button(
-                    Const("◀ Previous"),
-                    id="previous",
-                    on_click=previous_vacations,
-                    when="has_previous",
-                ),
-                Button(
-                    Const("Next ▶"),
-                    id="next",
-                    on_click=next_vacations,
-                    when="has_next",
-                ),
-            ),
-            Button(Const("Add vacation"), id="add", on_click=begin_create),
-            Button(
-                Const("Reload vacations"),
-                id="reload",
-                on_click=reload_vacations,
-                when="can_reload",
-            ),
-            Button(Const("Back"), id="back", on_click=back_to_menu),
-            state=VacationScreens.events,
-            getter=list_data,
         ),
         Window(
             Format("{feedback}{detail_text}\n{notice}"),

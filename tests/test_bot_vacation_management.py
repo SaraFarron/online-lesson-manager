@@ -553,9 +553,7 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Vacation list")
         assert "No vacations." in driver.session.last_message.text
-        assert "Vacations " not in driver.session.last_message.text
         await _create_vacation(
             driver,
             subject="Alice Learner",
@@ -563,7 +561,6 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
             end_date="04/11/2030",
         )
         assert "Vacation created." in driver.session.last_message.text
-        assert "Vacations " not in driver.session.last_message.text
         assert _vacation_button(driver, "Alice Learner") == (
             "Alice Learner · Nov 4 (2030) – Nov 4 (2030)"
         )
@@ -859,14 +856,14 @@ async def test_vacation_list_and_assignee_picker_use_one_button_per_row(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Vacation list")
         markup = driver.session.last_message.reply_markup
         assert markup is not None
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert [len(row) for row in rows] == [1, 1, 1, 1]
         assert rows[0][0].startswith("Alice Learner · ")
         assert rows[1][0].startswith("Bob Learner · ")
-        assert rows[2:] == [["Add vacation"], ["Back"]]
+        assert rows[2:] == [["Add vacation"], ["Back to home"]]
+        assert "Vacation list" not in [text for row in rows for text in row]
 
         await driver.click("Add vacation")
         await driver.click("Change assignee")
@@ -909,7 +906,6 @@ async def test_vacation_list_hides_finished_vacations(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Vacation list")
         labels = _labels(driver)
         assert not any(label.startswith("Alice Learner") for label in labels)
         assert any(label.startswith("Bob Learner") for label in labels)

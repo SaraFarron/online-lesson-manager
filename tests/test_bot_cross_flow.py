@@ -11,7 +11,7 @@ from backend.constants import EventType
 from backend.events.models import Event
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
-from telegram.api import BackendClient
+from telegram.api import BackendClient, BackendUnavailable
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
 
@@ -258,6 +258,15 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
             await teacher_bot.click("Change assignee")
             await teacher_bot.click("Alice Learner")
             await teacher_bot.click("One time")
+            # The limited day has no free slots, so the picker hides manual entry;
+            # one simulated picker outage exposes it to exercise the backend rule.
+            original_slots = api.read_available_start_times
+
+            async def unavailable_once(*_args, **_kwargs):
+                monkeypatch.setattr(api, "read_available_start_times", original_slots)
+                raise BackendUnavailable()
+
+            monkeypatch.setattr(api, "read_available_start_times", unavailable_once)
             await teacher_bot.text(_LOCAL_DATE)
             await teacher_bot.click("Enter time manually")
             await teacher_bot.text("12:00")
@@ -346,7 +355,6 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 )
             )
             assert lessons[0].id in {item.source_id for item in alice_events}
-            await teacher_bot.click("Back")
             await teacher_bot.click("Back to home")
 
             await teacher_bot.click("Breaks")
