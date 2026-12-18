@@ -1,38 +1,43 @@
 from html import escape
 from unicodedata import category
 
+from i18n import t
 from telegram.api.models.notifications import ClaimedNotification
 
 MAX_TELEGRAM_TEXT_UNITS = 4096
 MAX_PAGE_BODY_UNITS = 3900
 
-_TITLES = {
-    "DAILY_DIGEST": "Today's lesson schedule",
-    "LESSON_REMINDER": "Lesson reminder",
-    "HOMEWORK_REMINDER": "Incomplete homework reminder",
-    "ASSIGNMENT_CREATED": "New homework assignment",
-    "SUBMISSION_RECEIVED": "Homework solution received",
-    "TEACHER_BROADCAST": "Message from your teacher",
+_TITLE_KEYS = {
+    "DAILY_DIGEST": "notification.title.daily_digest",
+    "LESSON_REMINDER": "notification.title.lesson_reminder",
+    "HOMEWORK_REMINDER": "notification.title.homework_reminder",
+    "ASSIGNMENT_CREATED": "notification.title.assignment_created",
+    "SUBMISSION_RECEIVED": "notification.title.submission_received",
+    "TEACHER_BROADCAST": "notification.title.teacher_broadcast",
 }
 
 
 def render_notification(notification: ClaimedNotification) -> list[str]:
-    title = _TITLES[notification.notification_type]
+    title = t(_TITLE_KEYS[notification.notification_type])
     body = "\n".join(_telegram_safe_text(line) for line in notification.content)
     if not body:
-        body = "Open /start in Telegram to view the related details."
+        body = t("notification.open_instruction")
     chunks = _split_utf16(body, MAX_PAGE_BODY_UNITS)
     total = len(chunks)
     pages: list[str] = []
     for index, chunk in enumerate(chunks, start=1):
-        page_label = f"\n<i>Part {index} of {total}</i>" if total > 1 else ""
+        page_label = (
+            "\n<i>" + t("notification.page_label", index=index, total=total) + "</i>"
+            if total > 1
+            else ""
+        )
         rendered = (
             f"<b>{escape(title, quote=False)}</b>\n\n"
             f"{escape(chunk, quote=False)}{page_label}"
         )
         visible = title + "\n\n" + chunk
         if total > 1:
-            visible += f"\nPart {index} of {total}"
+            visible += "\n" + t("notification.page_label", index=index, total=total)
         if _utf16_length(visible) > MAX_TELEGRAM_TEXT_UNITS:
             raise RuntimeError("Rendered notification exceeds Telegram's text limit")
         pages.append(rendered)

@@ -229,7 +229,7 @@ async def test_worker_sends_and_acknowledges_successful_notification() -> None:
         sent = [call for call in session.calls if call.__api_method__ == "sendMessage"]
         assert len(sent) == 1
         assert sent[0].model_dump()["chat_id"] == item.chat_id
-        assert sent[0].model_dump()["text"].startswith("<b>New homework assignment</b>")
+        assert sent[0].model_dump()["text"].startswith("<b>Новое домашнее задание</b>")
         assert sent[0].model_dump()["parse_mode"] == "HTML"
         assert client.acknowledgements[0][1].outcome == "sent"
     finally:
@@ -247,7 +247,7 @@ def test_notification_text_escapes_untrusted_content_and_paginates_utf16_safely(
     assert len(pages) > 1
     assert all(rendered_utf16_length(page) <= 4096 for page in pages)
     assert "&lt;Alice &amp; Bob&gt;" in pages[0]
-    assert all("Part " in page for page in pages)
+    assert all("Часть " in page for page in pages)
     assert all("\x00" not in page for page in pages)
     assert sum(page.count("💻") for page in pages) == 3000
 

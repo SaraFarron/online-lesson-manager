@@ -169,9 +169,9 @@ async def test_claim_acknowledgement_and_stale_lease(
     assert item["notification_type"] == NotificationType.ASSIGNMENT_CREATED
     assert item["source_id"] == str(intent.source_id)
     assert item["content"] == [
-        "From: Teacher <Tutor> & Co",
-        "Text: Complete the exercise",
-        "Open /start in Telegram to view the related details.",
+        "От: Teacher <Tutor> & Co",
+        "Текст: Complete the exercise",
+        "Откройте /start в Telegram, чтобы посмотреть подробности.",
     ]
 
     ack = await client.post(
@@ -210,8 +210,8 @@ async def test_claimed_homework_excerpt_is_bounded(
 
     assert response.status_code == 200, response.text
     item = response.json()["items"][0]
-    assert item["content"][1] == f"Text: {'<' * 500}…"
-    assert len(item["content"][1]) == 507
+    assert item["content"][1] == f"Текст: {'<' * 500}…"
+    assert len(item["content"][1]) == 508
 
 
 async def test_digest_content_is_viewer_scoped_and_includes_student_homework_status(
@@ -317,10 +317,10 @@ async def test_digest_content_is_viewer_scoped_and_includes_student_homework_sta
     }
     teacher_content = content_by_recipient[str(teacher_id)]
     student_content = content_by_recipient[str(student_id)]
-    assert "12:00–12:30 Lesson — First Student" in teacher_content
-    assert "13:00–13:30 Lesson — Other Student" in teacher_content
-    assert "12:00–12:30 Lesson" in student_content
-    assert "Incomplete homework for 12:00 lesson: 1" in student_content
+    assert "12:00–12:30 Занятие — First Student" in teacher_content
+    assert "13:00–13:30 Занятие — Other Student" in teacher_content
+    assert "12:00–12:30 Занятие" in student_content
+    assert "Невыполненное домашнее задание к занятию в 12:00: 1" in student_content
     assert "Other Student" not in student_content
 
 
@@ -432,13 +432,13 @@ async def test_submission_alert_survives_submission_completion(
     assert [item["id"] for item in claim.json()["items"]] == [str(intent.id)]
     item = claim.json()["items"][0]
     assert item["content"] == [
-        "From: Student <Name> & Co",
-        "Solution version: 1",
-        "Assignment:",
-        "Text: Complete the exercise",
-        "Student solution:",
-        "Text: Finished",
-        "Open /start in Telegram to view the related details.",
+        "От: Student <Name> & Co",
+        "Версия решения: 1",
+        "Задание:",
+        "Текст: Complete the exercise",
+        "Решение ученика:",
+        "Текст: Finished",
+        "Откройте /start в Telegram, чтобы посмотреть подробности.",
     ]
 
 

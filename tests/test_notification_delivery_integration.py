@@ -35,10 +35,21 @@ from backend.notifications.homework_producers import produce_homework_reminders
 from backend.notifications.models import NotificationIntent, TeacherBroadcast
 from backend.notifications.router import get_notification_clock
 from backend.notifications.schedule_producers import produce_schedule_notifications
+from i18n import t
 from telegram.api.notifications import NotificationClient
 from telegram.notifications.messages import render_notification
 from telegram.notifications.worker import NotificationWorker
 from tests.bot_support import RecordingSession
+
+
+def _ru_date(value: datetime) -> str:
+    return f"{value.day} {t(f'date.month.{value.month}')} {value.year}"
+
+
+def _ru_datetime(value: datetime) -> str:
+    weekday = t(f"date.weekday_full.{value.isoweekday()}")
+    return f"{weekday}, {_ru_date(value)} в {value:%H:%M}"
+
 
 SERVICE_KEY = "notification-service-integration-test-key-32"
 
@@ -267,7 +278,6 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
             kind: [item for item in delivered if item.notification_type == kind]
             for kind in NotificationType
         }
-        date_text = run_at.date().isoformat()
         today_text = today_start.strftime("%H:%M")
         today_end_text = (today_start + timedelta(minutes=45)).strftime("%H:%M")
         today_occurrence = f"{today_text}–{today_end_text}"
@@ -288,15 +298,15 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
             if item.recipient_id == student.id
         )
         assert teacher_digest.content == [
-            f"Schedule for {date_text}",
-            f"{today_occurrence} Lesson — Student Example",
-            "Open /start in Telegram to view the related details.",
+            f"Расписание на {_ru_date(run_at)}",
+            f"{today_occurrence} Занятие — Student Example",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         ]
         assert student_digest.content == [
-            f"Schedule for {date_text}",
-            f"{today_occurrence} Lesson",
-            f"Incomplete homework for {today_text} lesson: 1",
-            "Open /start in Telegram to view the related details.",
+            f"Расписание на {_ru_date(run_at)}",
+            f"{today_occurrence} Занятие",
+            f"Невыполненное домашнее задание к занятию в {today_text}: 1",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         ]
         assert teacher_digest.scheduled_at == run_at.replace(
             minute=digest_minute % 60
@@ -306,9 +316,9 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
         assert lesson_reminder.chat_id == student_chat_id
         assert lesson_reminder.scheduled_at == run_at
         assert lesson_reminder.content == [
-            f"Your lesson starts {today_start:%A, %Y-%m-%d at %H:%M} "
-            f"and ends at {today_start + timedelta(minutes=45):%H:%M} (UTC).",
-            "Open /start in Telegram to view the related details.",
+            f"Ваше занятие начинается {_ru_datetime(today_start)} "
+            f"и заканчивается в {today_start + timedelta(minutes=45):%H:%M} (UTC).",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         ]
         homework_reminder = by_type[NotificationType.HOMEWORK_REMINDER][0]
         assert homework_reminder.recipient_id == student.id
@@ -317,31 +327,31 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
             minute=digest_minute % 60
         ).replace(hour=digest_minute // 60)
         assert homework_reminder.content == [
-            f"Lesson: {due_start:%A, %Y-%m-%d at %H:%M} (UTC)",
-            "Text: Prepare pages 4–6",
-            "Open /start in Telegram to view the related details.",
+            f"Занятие: {_ru_datetime(due_start)} (UTC)",
+            "Текст: Prepare pages 4–6",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         ]
         assignments = by_type[NotificationType.ASSIGNMENT_CREATED]
         assert {item.recipient_id for item in assignments} == {student.id}
         assert {item.chat_id for item in assignments} == {student_chat_id}
         assert {line for item in assignments for line in item.content} == {
-            "From: Tutor <& Co",
-            "Text: Review today's notes",
-            "Text: Prepare pages 4–6",
-            "Text: Solve exercise 7",
-            "Open /start in Telegram to view the related details.",
+            "От: Tutor <& Co",
+            "Текст: Review today's notes",
+            "Текст: Prepare pages 4–6",
+            "Текст: Solve exercise 7",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         }
         submission = by_type[NotificationType.SUBMISSION_RECEIVED][0]
         assert submission.recipient_id == teacher.id
         assert submission.chat_id == teacher_chat_id
         assert submission.content == [
-            "From: Student Example",
-            "Solution version: 1",
-            "Assignment:",
-            "Text: Solve exercise 7",
-            "Student solution:",
-            "Text: My worked solution",
-            "Open /start in Telegram to view the related details.",
+            "От: Student Example",
+            "Версия решения: 1",
+            "Задание:",
+            "Текст: Solve exercise 7",
+            "Решение ученика:",
+            "Текст: My worked solution",
+            "Откройте /start в Telegram, чтобы посмотреть подробности.",
         ]
 
         expected_chats = [item.chat_id for item in delivered]

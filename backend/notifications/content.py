@@ -20,6 +20,7 @@ from backend.schedule.schemas import (
     ScheduleResponse,
     TeacherLessonScheduleItem,
 )
+from i18n import t
 
 MAX_HOMEWORK_EXCERPT_LENGTH = 500
 
@@ -58,10 +59,19 @@ async def build_notification_content(
                         get_timezone(recipient.timezone)
                     )
                     digest_lines.append(
-                        f"Incomplete homework for {local_start:%H:%M} lesson: "
-                        f"{incomplete}"
+                        t(
+                            "notification.incomplete_homework",
+                            time=f"{local_start:%H:%M}",
+                            count=incomplete,
+                        )
                     )
-        digest_lines.insert(0, f"Schedule for {intent.source_date.isoformat()}")
+        digest_lines.insert(
+            0,
+            t(
+                "notification.schedule_for",
+                date=_russian_date(intent.source_date),
+            ),
+        )
         return _with_open_instruction(digest_lines)
 
     if kind == NotificationType.LESSON_REMINDER:
@@ -80,8 +90,12 @@ async def build_notification_content(
         local_end = item.end.astimezone(get_timezone(recipient.timezone))
         return _with_open_instruction(
             [
-                f"Your lesson starts {local_start:%A, %Y-%m-%d at %H:%M} "
-                f"and ends at {local_end:%H:%M} ({recipient.timezone})."
+                t(
+                    "notification.lesson_starts",
+                    start=_russian_datetime(local_start),
+                    end=f"{local_end:%H:%M}",
+                    timezone=recipient.timezone,
+                )
             ]
         )
 
@@ -111,7 +125,12 @@ async def build_notification_content(
         teacher = await session.get(User, homework.teacher_id)
         if teacher is None:
             raise RuntimeError("Validated homework teacher disappeared during claim")
-        homework_lines = [f"From: {_display_name(teacher.full_name, 'your teacher')}"]
+        homework_lines = [
+            t(
+                "notification.from",
+                name=_display_name(teacher.full_name, t("notification.from_teacher")),
+            )
+        ]
         homework_lines.extend(_homework_description(homework.text, attachment_names))
     elif kind == NotificationType.HOMEWORK_REMINDER:
         if homework.lesson_occurrence_start is None:
@@ -120,7 +139,11 @@ async def build_notification_content(
             get_timezone(recipient.timezone)
         )
         homework_lines = [
-            f"Lesson: {local_start:%A, %Y-%m-%d at %H:%M} ({recipient.timezone})"
+            t(
+                "notification.lesson_line",
+                start=_russian_datetime(local_start),
+                timezone=recipient.timezone,
+            )
         ]
         homework_lines.extend(_homework_description(homework.text, attachment_names))
     elif kind == NotificationType.SUBMISSION_RECEIVED:
@@ -141,12 +164,15 @@ async def build_notification_content(
         submission, student_name = submission_and_name
         submission_files = await _submission_attachment_names(session, submission.id)
         homework_lines = [
-            f"From: {_display_name(student_name, 'your student')}",
-            f"Solution version: {submission.version}",
-            "Assignment:",
+            t(
+                "notification.from",
+                name=_display_name(student_name, t("notification.from_student")),
+            ),
+            t("notification.solution_version", version=submission.version),
+            t("notification.assignment_heading"),
         ]
         homework_lines.extend(_homework_description(homework.text, attachment_names))
-        homework_lines.append("Student solution:")
+        homework_lines.append(t("notification.student_solution_heading"))
         homework_lines.extend(_homework_description(submission.text, submission_files))
     else:
         raise RuntimeError(f"Unsupported notification content type: {kind}")
@@ -161,6 +187,26 @@ async def _schedule_for_date(
     )
 
 
+def _russian_date(value: date) -> str:
+    return t(
+        "notification.date",
+        day=value.day,
+        month=t(f"date.month.{value.month}"),
+        year=value.year,
+    )
+
+
+def _russian_datetime(value: datetime) -> str:
+    return t(
+        "notification.datetime",
+        weekday=t(f"date.weekday_full.{value.isoweekday()}"),
+        day=value.day,
+        month=t(f"date.month.{value.month}"),
+        year=value.year,
+        time=f"{value:%H:%M}",
+    )
+
+
 def _schedule_lines(
     schedule: ScheduleResponse, timezone: str, include_subjects: bool
 ) -> list[str]:
@@ -168,7 +214,7 @@ def _schedule_lines(
     zone = get_timezone(timezone)
     for item in schedule.days[0].items:
         lines.append(_format_schedule_item(item, zone, include_subjects))
-    return lines or ["No events are scheduled."]
+    return lines or [t("notification.no_events")]
 
 
 def _format_schedule_item(
@@ -176,7 +222,7 @@ def _format_schedule_item(
 ) -> str:
     start = item.start.astimezone(zone)
     end = item.end.astimezone(zone)
-    event_name = item.event_type.value.replace("_", " ").title()
+    event_name = t(f"notification.event.{item.event_type.value}")
     subject = ""
     if include_subjects and isinstance(item, TeacherLessonScheduleItem):
         subject = f" — {item.subject_label}"
@@ -243,11 +289,11 @@ def _homework_description(text: str | None, attachment_names: list[str]) -> list
     lines: list[str] = []
     excerpt = _safe_excerpt(text)
     if excerpt:
-        lines.append(f"Text: {excerpt}")
+        lines.append(t("notification.text", text=excerpt))
     if attachment_names:
-        lines.append("Materials: " + ", ".join(attachment_names))
+        lines.append(t("notification.materials", names=", ".join(attachment_names)))
     if not lines:
-        lines.append("No text or materials are available.")
+        lines.append(t("notification.no_content"))
     return lines
 
 
@@ -265,4 +311,4 @@ def _display_name(value: str | None, fallback: str) -> str:
 
 
 def _with_open_instruction(lines: list[str]) -> list[str]:
-    return [*lines, "Open /start in Telegram to view the related details."]
+    return [*lines, t("notification.open_instruction")]
