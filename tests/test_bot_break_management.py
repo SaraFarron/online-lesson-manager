@@ -1008,7 +1008,9 @@ async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
         assert "11:00–11:30  Break" in driver.session.last_message.text
 
         await _open_break_list(driver, weekly=True)
-        await driver.click(next(label for label in _labels(driver) if "Nov 5" in label))
+        await driver.click(
+            next(label for label in _labels(driver) if label.startswith("Weekly · Tue"))
+        )
         await driver.click("Delete break")
         exists = await db_session.execute(
             select(RecurrentEvent.id).where(RecurrentEvent.id == existing.id)
@@ -1570,7 +1572,7 @@ async def test_break_list_is_one_column_sorted_with_short_labels_and_add_choice(
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert rows == [
             ["Add break"],
-            ["Weekly · Oct 14 (2030) 9:00 - 9:15"],
+            ["Weekly · Mon 9:00 - 9:15"],
             ["One-time · Oct 20 (2030) 9:00 - 9:30"],
             ["One-time · Oct 26 (2030) 9:00 - 9:30"],
             ["Back to home"],
@@ -1579,7 +1581,7 @@ async def test_break_list_is_one_column_sorted_with_short_labels_and_add_choice(
         await driver.click("Add break")
         assert _button_labels(driver) == ["One-time break", "Recurring break", "Back"]
         await driver.click("Back")
-        await driver.click("Weekly · Oct 14 (2030) 9:00 - 9:15")
+        await driver.click("Weekly · Mon 9:00 - 9:15")
         assert "Edit break" in _button_labels(driver)
         assert "Delete break" in _button_labels(driver)
     finally:

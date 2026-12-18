@@ -42,6 +42,7 @@ from telegram.shared.inputs import (
     format_human_datetime_in_timezone,
     format_local_interval_in_timezone,
     format_schedule_date_confirmation,
+    format_weekday_times_in_timezone,
     parse_schedule_date,
     parse_schedule_time,
 )
@@ -299,7 +300,11 @@ def _list_label(
     is_student: bool = False,
 ) -> str:
     recurrence = "Weekly" if item.is_recurrent else "One time"
-    when = _format_list_datetime(item.next_occurrence_start or item.start, timezone)
+    occurrence_start = item.next_occurrence_start or item.start
+    if item.is_recurrent:
+        when = format_weekday_times_in_timezone(occurrence_start, timezone)
+    else:
+        when = _format_list_datetime(occurrence_start, timezone)
     if is_student:
         label = f"{recurrence} · {when}"
     else:

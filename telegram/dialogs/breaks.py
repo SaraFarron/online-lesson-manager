@@ -48,6 +48,7 @@ from telegram.shared.inputs import (
     format_human_date,
     format_local_interval_in_timezone,
     format_schedule_date_confirmation,
+    format_weekday_times_in_timezone,
     next_weekday_strictly_after,
     parse_schedule_date,
     parse_schedule_time,
@@ -204,10 +205,11 @@ def _format_date(value: date, timezone: str) -> str:
 
 
 def _break_label(item: EventManagementItem, timezone: str) -> str:
-    label = "Weekly" if item.is_recurrent else "One-time"
     start = item.next_occurrence_start or item.start
     end = start + (item.end - item.start)
-    return f"{label} · {_format_interval(start, end, timezone)}"
+    if item.is_recurrent:
+        return f"Weekly · {format_weekday_times_in_timezone(start, timezone, end=end)}"
+    return f"One-time · {_format_interval(start, end, timezone)}"
 
 
 async def _load_page(

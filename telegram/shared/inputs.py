@@ -159,6 +159,24 @@ def format_human_time(value: datetime) -> str:
     return f"{_format_clock(value)}{_format_fold(value)}"
 
 
+def format_weekday_times_in_timezone(
+    start: datetime, timezone: str, *, end: datetime | None = None
+) -> str:
+    """Return ``Mon 10:00`` or ``Mon 10:00 - 10:30`` in the viewer's timezone."""
+    zone = ZoneInfo(timezone)
+    local_start = start.astimezone(zone)
+    text = f"{DAY_NAMES[local_start.weekday()]} {format_human_time(local_start)}"
+    if end is None:
+        return text
+    local_end = end.astimezone(zone)
+    end_day = (
+        ""
+        if local_end.date() == local_start.date()
+        else f"{DAY_NAMES[local_end.weekday()]} "
+    )
+    return f"{text} - {end_day}{format_human_time(local_end)}"
+
+
 def format_compact_schedule_date(value: date, *, reference_date: date) -> str:
     year = f" ({value.year})" if value.year != reference_date.year else ""
     return (

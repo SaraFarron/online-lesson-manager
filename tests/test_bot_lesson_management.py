@@ -1004,12 +1004,12 @@ async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert rows == [
             ["One time · Alice Learner · Oct 21 at 10:00"],
-            ["Weekly · Alice Learner · Oct 26 at 10:00"],
+            ["Weekly · Alice Learner · Mon 10:00"],
             ["One time · Alice Learner · Oct 28 at 10:00"],
             ["Back"],
         ]
 
-        await driver.click("Weekly · Alice Learner · Oct 26 at 10:00")
+        await driver.click("Weekly · Alice Learner · Mon 10:00")
         assert "Series end (inclusive): No end" in driver.session.last_message.text
         assert "Edit lesson or series" in _button_labels(driver)
         await driver.click("Back to list")
