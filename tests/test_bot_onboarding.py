@@ -29,17 +29,17 @@ def assert_review_keyboard(driver: BotDriver, titles: tuple[Step, ...]) -> None:
     assert all(len(row) == 1 for row in edit_rows)
     assert [
         button.text for row in markup.inline_keyboard[len(titles) :] for button in row
-    ] == ["Register", "Back", "Cancel"]
+    ] == ["Зарегистрироваться", "Назад", "Отмена"]
 
 
 async def teacher_defaults(driver: BotDriver) -> None:
-    await driver.click("Register as teacher")
+    await driver.click("Зарегистрироваться как преподаватель")
     for _ in range(3):
-        await driver.click("Use current/default")
-    await driver.click("Next")
+        await driver.click("Использовать текущее или по умолчанию")
+    await driver.click("Далее")
     for _ in range(5):
-        await driver.click("Use current/default")
-    assert "Review" in driver.session.last_message.text
+        await driver.click("Использовать текущее или по умолчанию")
+    assert "Проверка" in driver.session.last_message.text
 
 
 async def test_teacher_defaults_edit_double_submit_and_invitation(
@@ -52,12 +52,12 @@ async def test_teacher_defaults_edit_double_submit_and_invitation(
         first_id = driver.session.last_message.message_id
         await teacher_defaults(driver)
         assert_review_keyboard(driver, TEACHER_STEPS)
-        await driver.click("Lesson length")
+        await driver.click("Длительность урока")
         await driver.text("45")
-        assert "Lesson length: 45" in driver.session.last_message.text
-        submit = driver.callback_data("Register")
+        assert "Длительность урока: 45" in driver.session.last_message.text
+        submit = driver.callback_data("Зарегистрироваться")
         await asyncio.gather(driver.click(data=submit), driver.click(data=submit))
-        assert "TEACHER" in driver.session.last_message.text
+        assert "Преподаватель" in driver.session.last_message.text
         assert driver.session.last_message.message_id == first_id
         assert sum(c.__api_method__ == "sendMessage" for c in driver.session.calls) == 1
         view = await api.view(driver.user_id, driver.user_id)
@@ -65,7 +65,9 @@ async def test_teacher_defaults_edit_double_submit_and_invitation(
         assert view.teacher.working_days == [1, 2, 3, 4, 5]
         assert view.teacher.between_lessons_break == 5
         assert view.account.notification_lessons_today == 540
-        invitation = driver.session.last_message.text.split("Student invitation: ")[1]
+        invitation = driver.session.last_message.text.split(
+            "Приглашение для ученика: "
+        )[1]
         payload = parse_qs(urlsplit(invitation).query)["start"][0]
         assert re.fullmatch(r"t_[A-Z0-9]{6}", view.teacher.code)
         assert payload == view.teacher.code
@@ -80,7 +82,7 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
     driver = BotDriver(build_dispatcher(api))
     try:
         await driver.text("/start")
-        await driver.click("Register as teacher")
+        await driver.click("Зарегистрироваться как преподаватель")
         await driver.text("Invalid/Timezone")
         assert "корректный часовой пояс IANA" in driver.session.last_message.text
         assert "Владивосток" in _labels(driver)
@@ -88,20 +90,20 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         assert "Владивосток" not in _labels(driver)
         await driver.text("09 30")
         await driver.text("08:30")
-        assert "later than work start" in driver.session.last_message.text
+        assert "позже начала" in driver.session.last_message.text
         await driver.text("18/45")
         await driver.click("Сб")
-        await driver.click("Next")
+        await driver.click("Далее")
         await driver.text("0")
         assert "от 1" in driver.session.last_message.text
         await driver.text("50")
         await driver.text("0")
         await driver.text("5")
         await driver.text("4")
-        assert "at least" in driver.session.last_message.text
+        assert "не может быть меньше" in driver.session.last_message.text
         await driver.text("8")
-        await driver.click("Disable")
-        await driver.click("Register")
+        await driver.click("Отключить")
+        await driver.click("Зарегистрироваться")
         view = await api.view(driver.user_id, driver.user_id)
         assert view.account.timezone == "Asia/Bangkok"
         assert view.account.notification_lessons_today is None
@@ -119,10 +121,10 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
     other = BotDriver(build_dispatcher(api), user_id=5000000001)
     try:
         await other.text("/start")
-        await other.click("Register as teacher")
-        await other.click("Use current/default")
-        await other.click("Back")
-        await other.click("Cancel")
+        await other.click("Зарегистрироваться как преподаватель")
+        await other.click("Использовать текущее или по умолчанию")
+        await other.click("Назад")
+        await other.click("Отмена")
         assert await db_session.scalar(select(func.count()).select_from(User)) == 1
     finally:
         await other.close()
@@ -161,20 +163,20 @@ async def test_student_deep_link_hours_and_existing_invitation(
         await driver.text("/start " + teacher.teacher.code)
         first_id = driver.session.last_message.message_id
         assert "&lt;Teacher&gt;" in driver.session.last_message.text
-        await driver.click("Confirm teacher")
+        await driver.click("Подтвердить преподавателя")
         await driver.click("Белград")
         await driver.text("08/30")
-        await driver.click("Hours")
+        await driver.click("Часы")
         await driver.text("11")
         assert "от 1 до 10" in driver.session.last_message.text
         await driver.text("2")
-        await driver.click("Disable")
-        assert "Timezone: Europe/Belgrade" in driver.session.last_message.text
-        await driver.click("Timezone")
+        await driver.click("Отключить")
+        assert "Часовой пояс: Europe/Belgrade" in driver.session.last_message.text
+        await driver.click("Часовой пояс")
         await driver.text("UTC")
-        assert "Review" in driver.session.last_message.text
+        assert "Проверка" in driver.session.last_message.text
         assert_review_keyboard(driver, STUDENT_STEPS)
-        await driver.click("Register")
+        await driver.click("Зарегистрироваться")
         view = await api.view(driver.user_id, driver.user_id)
         assert (
             view.account.role == "STUDENT"
@@ -195,7 +197,7 @@ async def test_student_deep_link_hours_and_existing_invitation(
         assert "not active yet" not in driver.session.last_message.text
         other = await registered_teacher(api, 6000000001)
         await driver.text("/start " + other.teacher.code)
-        assert "did not change" in driver.session.last_message.text
+        assert "не изменило" in driver.session.last_message.text
         view = await api.view(driver.user_id, driver.user_id)
         assert view.account.teacher_id == teacher.account.id
     finally:
@@ -210,7 +212,7 @@ async def test_student_manual_code_disabled_and_minute_bounds(
     driver = BotDriver(build_dispatcher(api))
     try:
         await driver.text("/start")
-        await driver.click("Register as student")
+        await driver.click("Зарегистрироваться как ученик")
         invalid_code_message_id = driver.update_id + 1
         await driver.text("unknown")
         assert driver.session.last_message.text.startswith("<b>❌ Ошибка</b>\n")
@@ -219,20 +221,20 @@ async def test_student_manual_code_disabled_and_minute_bounds(
         valid_code_message_id = driver.update_id + 1
         await driver.text(teacher.teacher.code)
         assert driver.deleted_message_ids()[-1] == valid_code_message_id
-        await driver.click("Confirm teacher")
-        await driver.click("Use current/default")
-        await driver.click("Disable")
-        await driver.click("Minutes")
+        await driver.click("Подтвердить преподавателя")
+        await driver.click("Использовать текущее или по умолчанию")
+        await driver.click("Отключить")
+        await driver.click("Минуты")
         await driver.text("601")
         assert driver.session.last_message.text.startswith("<b>❌ Ошибка</b>\n")
         assert "от 1 до 600" in driver.session.last_message.text
         await driver.text("600")
         await driver.text("3")
-        await driver.click("Lesson reminder")
-        await driver.click("Disable")
-        await driver.click("Daily digest")
-        await driver.click("Use current/default")
-        await driver.click("Register")
+        await driver.click("Напоминание об уроке")
+        await driver.click("Отключить")
+        await driver.click("Ежедневная сводка")
+        await driver.click("Использовать текущее или по умолчанию")
+        await driver.click("Зарегистрироваться")
         view = await api.view(driver.user_id, driver.user_id)
         assert view.account.notification_lessons_today is None
         assert (
@@ -252,7 +254,7 @@ async def test_returning_teacher_gets_refreshed_short_invitation(
     try:
         await driver.text("/start")
         await teacher_defaults(driver)
-        await driver.click("Register")
+        await driver.click("Зарегистрироваться")
         view = await api.view(driver.user_id, driver.user_id)
         profile = await db_session.scalar(
             select(TeacherProfile).where(TeacherProfile.teacher_id == view.account.id)
@@ -262,11 +264,13 @@ async def test_returning_teacher_gets_refreshed_short_invitation(
         await db_session.commit()
 
         await driver.text("/start")
-        assert "Teacher code: t_NEW123" in driver.session.last_message.text
-        assert "Workdays: Пн - Пт" in driver.session.last_message.text
+        assert "Код преподавателя: t_NEW123" in driver.session.last_message.text
+        assert "Рабочие дни: Пн - Пт" in driver.session.last_message.text
         assert "ISO weekdays" not in driver.session.last_message.text
-        assert "Preferences saved." not in driver.session.last_message.text
-        invitation = driver.session.last_message.text.split("Student invitation: ")[1]
+        assert "Настройки сохранены." not in driver.session.last_message.text
+        invitation = driver.session.last_message.text.split(
+            "Приглашение для ученика: "
+        )[1]
         assert parse_qs(urlsplit(invitation).query)["start"] == ["t_NEW123"]
 
         missing_profile_view = view.model_dump(mode="json")
@@ -278,11 +282,11 @@ async def test_returning_teacher_gets_refreshed_short_invitation(
             )
         )
         assert home["feedback"].startswith(
-            "<b>⚠️ Внимание</b>\nTeacher profile unavailable.\n\n"
+            "<b>⚠️ Внимание</b>\nПрофиль преподавателя недоступен.\n\n"
         )
-        assert "Timezone:" in home["home"]
-        assert "Teacher profile unavailable." not in home["home"]
-        assert "Preferences saved." not in home["home"]
+        assert "Часовой пояс:" in home["home"]
+        assert "Профиль преподавателя недоступен." not in home["home"]
+        assert "Настройки сохранены." not in home["home"]
     finally:
         await driver.close()
 
@@ -298,10 +302,10 @@ async def test_malformed_and_inactive_invitation_recovery(
     driver = BotDriver(build_dispatcher(api))
     try:
         await driver.text("/start t_bad?payload")
-        assert "Invalid invitation" in driver.session.last_message.text
+        assert "Приглашение недействительно" in driver.session.last_message.text
         await driver.text(teacher.teacher.code)
         assert "не найдены" in driver.session.last_message.text
-        await driver.click("Cancel")
+        await driver.click("Отмена")
         assert await db_session.scalar(select(func.count()).select_from(User)) == 1
     finally:
         await driver.close()

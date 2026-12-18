@@ -124,16 +124,16 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
     )
     try:
         await _open_settings(driver)
-        assert "settings" in driver.session.last_message.text.lower()
+        assert "настройки" in driver.session.last_message.text.lower()
         assert "Automatic breaks are pending" not in driver.session.last_message.text
-        assert driver.session.last_message.text == "TEACHER settings\n"
-        await driver.click("Account settings")
-        await driver.click("Change timezone")
+        assert driver.session.last_message.text == "Настройки преподавателя\n"
+        await driver.click("Настройки аккаунта")
+        await driver.click("Сменить часовой пояс")
         await driver.text("Asia/Bangkok")
-        await driver.click("Change daily digest")
+        await driver.click("Изменить время сводки")
         await driver.text("07:15")
-        await driver.click("Save account settings")
-        assert "Account settings saved." in driver.session.last_message.text
+        await driver.click("Сохранить настройки аккаунта")
+        assert "Настройки аккаунта сохранены." in driver.session.last_message.text
         updated = await api.view(telegram_user_id, telegram_user_id)
         assert updated.account.timezone == "Asia/Bangkok"
         assert updated.account.notification_lessons_today == 435
@@ -148,31 +148,34 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
         }
         invitation_before = updated.teacher.code
 
-        await driver.click("Teacher settings")
+        await driver.click("Настройки преподавателя")
         teacher_text = driver.session.last_message.text
-        assert teacher_text.startswith("Teacher preferences\n")
-        assert "Break changes apply to new lessons only" not in teacher_text
+        assert teacher_text.startswith("Настройки преподавателя\n")
+        assert (
+            "Это изменение применяется только к новым урокам; существующие уроки и серии "
+            "не меняются." not in teacher_text
+        )
         assert "Student solution alerts apply" not in teacher_text
         assert "\n\n\n" not in teacher_text
         assert "Automatic breaks are pending" not in driver.session.last_message.text
-        await driver.click("Work starts")
+        await driver.click("Начало работы")
         await driver.text("09:30")
-        await driver.click("Work ends")
+        await driver.click("Конец работы")
         await driver.text("18:30")
-        await driver.click("Working days")
+        await driver.click("Рабочие дни")
         await driver.click("Сб")
-        await driver.click("Apply working days")
-        await driver.click("Lesson length")
+        await driver.click("Применить рабочие дни")
+        await driver.click("Длительность урока")
         await driver.text("45")
-        await driver.click("Between-lesson break")
-        assert "existing lessons and series keep their saved break duration" in (
+        await driver.click("Перерыв между уроками")
+        assert "сохраняют свою длительность перерыва" in (
             driver.session.last_message.text
         )
         await driver.text("0")
-        await driver.click("Consecutive lesson limit")
+        await driver.click("Лимит уроков подряд")
         await driver.text("7")
-        await driver.click("Save teacher settings")
-        assert "cannot exceed the daily lesson limit" in (
+        await driver.click("Сохранить настройки преподавателя")
+        assert "не может быть больше дневного лимита" in (
             driver.session.last_message.text
         )
         assert not any(
@@ -180,13 +183,13 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
             for request in requests
         )
 
-        await driver.click("Lessons per day")
+        await driver.click("Уроков в день")
         await driver.text("8")
-        await driver.click("Save teacher settings")
-        assert "Teacher settings saved." in driver.session.last_message.text
+        await driver.click("Сохранить настройки преподавателя")
+        assert "Настройки преподавателя сохранены." in driver.session.last_message.text
         assert (
-            "This change applies to new lessons only; existing lessons and series "
-            "are unchanged."
+            "Это изменение применяется только к новым урокам; существующие уроки и серии "
+            "не меняются."
         ) in driver.session.last_message.text
         updated = await api.view(telegram_user_id, telegram_user_id)
         assert updated.teacher.code == invitation_before
@@ -216,11 +219,11 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
         }
         assert "Automatic breaks are pending" not in driver.session.last_message.text
 
-        await driver.click("Back to home")
-        assert "Student invitation:" in driver.session.last_message.text
+        await driver.click("На главную")
+        assert "Приглашение для ученика:" in driver.session.last_message.text
         assert parse_qs(
             urlsplit(
-                driver.session.last_message.text.split("Student invitation: ")[1]
+                driver.session.last_message.text.split("Приглашение для ученика: ")[1]
             ).query
         )["start"] == [invitation_before]
     finally:
@@ -242,16 +245,16 @@ async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only
     driver, api, http, requests = await _make_bot(client, bot_service_key, telegram_id)
     try:
         await _open_settings(driver)
-        await driver.click("Student notifications")
-        await driver.click("Change lesson reminder")
-        await driver.click("Hours")
+        await driver.click("Уведомления ученика")
+        await driver.click("Изменить напоминание об уроке")
+        await driver.click("Часы")
         await driver.text("11")
         assert "от 1 до 10" in driver.session.last_message.text
         await driver.text("2")
-        await driver.click("Change homework reminder")
+        await driver.click("Изменить напоминание о домашнем задании")
         await driver.text("5")
-        await driver.click("Save student notifications")
-        assert "Student notification settings saved." in (
+        await driver.click("Сохранить уведомления ученика")
+        assert "Настройки уведомлений ученика сохранены." in (
             driver.session.last_message.text
         )
         updated = await api.view(telegram_id, telegram_id)
@@ -268,10 +271,10 @@ async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only
             "notification_homework": 5,
         }
 
-        await driver.click("Student notifications")
-        await driver.click("Disable lesson reminder")
-        await driver.click("Disable homework reminder")
-        await driver.click("Save student notifications")
+        await driver.click("Уведомления ученика")
+        await driver.click("Отключить напоминание об уроке")
+        await driver.click("Отключить напоминание о домашнем задании")
+        await driver.click("Сохранить уведомления ученика")
         updated = await api.view(telegram_id, telegram_id)
         assert updated.student.notification_lesson is None
         assert updated.student.notification_homework is None
@@ -307,13 +310,17 @@ async def test_homework_push_toggles_save_only_their_own_profile_field(
     )
     try:
         await _open_settings(teacher_driver)
-        await teacher_driver.click("Teacher settings")
-        assert "Student solution alerts: on" in teacher_driver.session.last_message.text
-        await teacher_driver.click("Turn off student solution alerts")
+        await teacher_driver.click("Настройки преподавателя")
         assert (
-            "Student solution alerts: off" in teacher_driver.session.last_message.text
+            "Уведомления о решениях учеников: включено"
+            in teacher_driver.session.last_message.text
         )
-        await teacher_driver.click("Save teacher settings")
+        await teacher_driver.click("Выключить уведомления о решениях учеников")
+        assert (
+            "Уведомления о решениях учеников: выключено"
+            in teacher_driver.session.last_message.text
+        )
+        await teacher_driver.click("Сохранить настройки преподавателя")
         teacher_view = await teacher_api.view(teacher_telegram_id, teacher_telegram_id)
         assert teacher_view.teacher.notification_homework_submission is False
         teacher_update = next(
@@ -327,11 +334,17 @@ async def test_homework_push_toggles_save_only_their_own_profile_field(
         assert teacher_view.teacher.work_start == registered_teacher.teacher.work_start
 
         await _open_settings(student_driver)
-        await student_driver.click("Student notifications")
-        assert "New assignment alerts: on" in student_driver.session.last_message.text
-        await student_driver.click("Turn off new-assignment alerts")
-        assert "New assignment alerts: off" in student_driver.session.last_message.text
-        await student_driver.click("Save student notifications")
+        await student_driver.click("Уведомления ученика")
+        assert (
+            "Уведомления о новых заданиях: включено"
+            in student_driver.session.last_message.text
+        )
+        await student_driver.click("Выключить уведомления о новых заданиях")
+        assert (
+            "Уведомления о новых заданиях: выключено"
+            in student_driver.session.last_message.text
+        )
+        await student_driver.click("Сохранить уведомления ученика")
         student_view = await student_api.view(student_telegram_id, student_telegram_id)
         assert student_view.student.notification_homework_assignment is False
         student_update = next(
@@ -375,11 +388,11 @@ async def test_notification_send_preserves_an_active_settings_draft(
 
     try:
         await _open_settings(driver)
-        await driver.click("Account settings")
-        await driver.click("Change timezone")
+        await driver.click("Настройки аккаунта")
+        await driver.click("Сменить часовой пояс")
         await driver.text("Europe/Paris")
         active_message = driver.session.last_message
-        assert "Timezone: Europe/Paris" in active_message.text
+        assert "Часовой пояс: Europe/Paris" in active_message.text
 
         now = datetime.now(UTC)
         notification = ClaimedNotification(
@@ -387,7 +400,7 @@ async def test_notification_send_preserves_an_active_settings_draft(
             recipient_id=uuid.uuid4(),
             chat_id=telegram_id,
             notification_type="DAILY_DIGEST",
-            content=["Schedule for today: 10:00–11:00 Lesson"],
+            content=["Расписание на сегодня: 10:00–11:00 Урок"],
             source_id=None,
             source_version=None,
             source_date=None,
@@ -405,7 +418,7 @@ async def test_notification_send_preserves_an_active_settings_draft(
         assert [call.__api_method__ for call in worker_calls] == ["sendMessage"]
 
         driver.session.last_message = active_message
-        await driver.click("Save account settings")
+        await driver.click("Сохранить настройки аккаунта")
         updated = await api.view(telegram_id, telegram_id)
         assert updated.account.timezone == "Europe/Paris"
     finally:
@@ -419,20 +432,20 @@ async def test_settings_cancel_discards_draft_and_expired_token_renews_safely(
     driver, api, http, requests = await _make_bot(client, bot_service_key, telegram_id)
     try:
         await _open_settings(driver)
-        await driver.click("Account settings")
-        await driver.click("Change timezone")
+        await driver.click("Настройки аккаунта")
+        await driver.click("Сменить часовой пояс")
         await driver.text("Europe/Paris")
-        await driver.click("Cancel changes")
-        await driver.click("Back to home")
+        await driver.click("Отменить изменения")
+        await driver.click("На главную")
         await driver.text("/settings")
-        await driver.click("Account settings")
-        assert "Timezone: UTC" in driver.session.last_message.text
+        await driver.click("Настройки аккаунта")
+        assert "Часовой пояс: UTC" in driver.session.last_message.text
 
-        await driver.click("Change timezone")
+        await driver.click("Сменить часовой пояс")
         await driver.text("Europe/Berlin")
         api.tokens[telegram_id] = "expired-token"
-        await driver.click("Save account settings")
-        assert "Account settings saved." in driver.session.last_message.text
+        await driver.click("Сохранить настройки аккаунта")
+        assert "Настройки аккаунта сохранены." in driver.session.last_message.text
         updated = await api.view(telegram_id, telegram_id)
         assert updated.account.timezone == "Europe/Berlin"
         assert updated.account.notification_lessons_today == 540
@@ -460,13 +473,13 @@ async def test_settings_write_with_lost_response_is_not_replayed(
     )
     try:
         await _open_settings(driver)
-        await driver.click("Teacher settings")
-        await driver.click("Lesson length")
+        await driver.click("Настройки преподавателя")
+        await driver.click("Длительность урока")
         await driver.text("50")
-        await driver.click("Save teacher settings")
+        await driver.click("Сохранить настройки преподавателя")
         unknown = (
-            "The save outcome is unknown. Reload the latest settings before "
-            "trying again; the write will not be repeated."
+            "Результат сохранения неизвестен. Перезагрузите последние настройки перед "
+            "повтором; запись повторяться не будет."
         )
         assert driver.session.last_message.text.startswith(
             f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
@@ -481,8 +494,10 @@ async def test_settings_write_with_lost_response_is_not_replayed(
             == 1
         )
 
-        await driver.click("Reload settings")
-        assert "Latest settings loaded" in driver.session.last_message.text
+        await driver.click("Перезагрузить настройки")
+        assert "Последние настройки загружены с сервера." in (
+            driver.session.last_message.text
+        )
         updated = await api.view(telegram_id, telegram_id)
         assert updated.teacher.lesson_length == 50
         assert updated.teacher.work_start == registered.teacher.work_start
@@ -495,7 +510,9 @@ async def test_settings_write_with_lost_response_is_not_replayed(
             if request.method == "PUT" and request.url.path.endswith("/teacher-profile")
         )
         assert _request_body(profile_write) == {"lesson_length": 50}
-        assert "Teacher settings saved" not in driver.session.last_message.text
+        assert "Настройки преподавателя сохранены" not in (
+            driver.session.last_message.text
+        )
     finally:
         await _close_bot(driver, http)
 
@@ -512,10 +529,10 @@ async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failu
     )
     try:
         await _open_settings(driver)
-        await driver.click("Teacher settings")
-        await driver.click("Lesson length")
+        await driver.click("Настройки преподавателя")
+        await driver.click("Длительность урока")
         await driver.text("55")
-        await driver.click("Save teacher settings")
+        await driver.click("Сохранить настройки преподавателя")
         assert driver.session.last_message.text.startswith(
             "<b>❌ Ошибка</b>\nБэкенд недоступен. Повторите попытку позже; "
             "вход без сервера невозможен.\n\n"
@@ -523,8 +540,10 @@ async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failu
         assert driver.session.last_message.text.index("❌ Ошибка") < (
             driver.session.last_message.text.index("⚠️ Внимание")
         )
-        assert "Teacher settings saved." in driver.session.last_message.text
-        assert "could not be reloaded" in driver.session.last_message.text
+        assert "Настройки преподавателя сохранены." in driver.session.last_message.text
+        assert "Текущие настройки не удалось перезагрузить." in (
+            driver.session.last_message.text
+        )
         assert (
             sum(
                 request.method == "PUT"
@@ -534,8 +553,10 @@ async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failu
             == 1
         )
 
-        await driver.click("Reload settings")
-        assert "Latest settings loaded" in driver.session.last_message.text
+        await driver.click("Перезагрузить настройки")
+        assert "Последние настройки загружены с сервера." in (
+            driver.session.last_message.text
+        )
         updated = await api.view(telegram_id, telegram_id)
         assert updated.teacher.lesson_length == 55
     finally:

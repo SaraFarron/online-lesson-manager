@@ -266,4 +266,335 @@ MESSAGES: Mapping[str, Message] = {
     "date.weekday_full.5": "пятница",
     "date.weekday_full.6": "суббота",
     "date.weekday_full.7": "воскресенье",
+    # Bot dialogs shared by onboarding, home, settings, and broadcast.
+    "bot.common.back": "Назад",
+    "bot.common.cancel": "Отмена",
+    "bot.common.next": "Далее",
+    "bot.common.disable": "Отключить",
+    "bot.common.on": "включено",
+    "bot.common.off": "выключено",
+    "bot.common.not_confirmed": "не подтверждено",
+    "bot.common.utc_unconfirmed": "UTC (требуется подтверждение)",
+    "bot.common.role_teacher": "Преподаватель",
+    "bot.common.role_student": "Ученик",
+    "bot.common.hours_button": "Часы",
+    "bot.common.minutes_button": "Минуты",
+    "bot.common.unit_hours": "часы",
+    "bot.common.unit_minutes": "минуты",
+    "bot.common.choose_unit": "Сначала выберите часы или минуты.",
+    "bot.common.select_working_day": "Выберите хотя бы один рабочий день.",
+    "bot.common.work_end_after_start": "Конец работы должен быть позже начала.",
+    "bot.common.work_start_before_end": "Начало работы должно быть раньше конца.",
+    "bot.settings.consecutive_exceeds_daily": (
+        "Лимит уроков подряд не может быть больше дневного лимита уроков."
+    ),
+    "bot.common.days": PluralForms(
+        one="{count} день", few="{count} дня", many="{count} дней"
+    ),
+    # Onboarding wizard.
+    "bot.onboarding.step.timezone.title": "Часовой пояс",
+    "bot.onboarding.step.timezone.hint": (
+        "Выберите часовой пояс ниже, введите название IANA (например, Asia/Bangkok) "
+        "или подтвердите UTC."
+    ),
+    "bot.onboarding.step.work_start.title": "Начало работы",
+    "bot.onboarding.step.work_start.hint": "Введите ЧЧ:ММ, ЧЧ ММ или ЧЧ/ММ.",
+    "bot.onboarding.step.work_end.title": "Конец работы",
+    "bot.onboarding.step.work_end.hint": (
+        "Введите время позже начала работы в тот же день."
+    ),
+    "bot.onboarding.step.working_days.title": "Рабочие дни",
+    "bot.onboarding.step.working_days.hint": "Выберите хотя бы один день недели.",
+    "bot.onboarding.step.lesson_length.title": "Длительность урока",
+    "bot.onboarding.step.lesson_length.hint": (
+        "Введите положительное количество минут."
+    ),
+    "bot.onboarding.step.between_lessons_break.title": "Перерыв между уроками",
+    "bot.onboarding.step.between_lessons_break.hint": (
+        "Введите минуты; 0 отключает перерыв."
+    ),
+    "bot.onboarding.step.max_consecutive_lessons.title": "Уроков подряд",
+    "bot.onboarding.step.max_consecutive_lessons.hint": (
+        "Введите положительное количество уроков."
+    ),
+    "bot.onboarding.step.max_lessons_per_day.title": "Уроков в день",
+    "bot.onboarding.step.max_lessons_per_day.hint": (
+        "Должно быть не меньше лимита уроков подряд."
+    ),
+    "bot.onboarding.step.notification_lessons_today.title": "Ежедневная сводка",
+    "bot.onboarding.step.notification_lessons_today.hint": (
+        "Введите местное время ЧЧ:ММ, ЧЧ ММ или ЧЧ/ММ, либо отключите сводку."
+    ),
+    "bot.onboarding.step.notification_lesson.title": "Напоминание об уроке",
+    "bot.onboarding.step.notification_lesson.hint": (
+        "Выберите часы или минуты явно. Максимум 10 часов / 600 минут."
+    ),
+    "bot.onboarding.step.notification_homework.title": (
+        "Напоминание о домашнем задании"
+    ),
+    "bot.onboarding.step.notification_homework.hint": (
+        "Введите положительное количество дней до урока или отключите напоминание."
+    ),
+    "bot.onboarding.input_unit": "Единица ввода: {unit}",
+    "bot.onboarding.unit_not_chosen": "сначала выберите единицу",
+    "bot.onboarding.summary_teacher": "Преподаватель: {name}",
+    "bot.onboarding.teacher_fallback": "Преподаватель",
+    "bot.onboarding.invalid_invitation": (
+        "Приглашение недействительно. Введите код преподавателя."
+    ),
+    "bot.onboarding.invalid_code": (
+        "Некорректный код преподавателя. Используйте код, который дал вам преподаватель."
+    ),
+    "bot.onboarding.daily_limit_below_consecutive": (
+        "Дневной лимит уроков не может быть меньше лимита уроков подряд."
+    ),
+    "bot.onboarding.consecutive_exceeds_daily": (
+        "Лимит подряд не может быть больше дневного лимита. Сначала измените дневной лимит."
+    ),
+    "bot.onboarding.code_prompt": "{feedback}Введите код приглашения преподавателя.",
+    "bot.onboarding.confirm_teacher": (
+        "{feedback}Зарегистрироваться учеником преподавателя {teacher_name}?"
+    ),
+    "bot.onboarding.confirm_teacher_button": "Подтвердить преподавателя",
+    "bot.onboarding.change_code_button": "Изменить код",
+    "bot.onboarding.input_window": (
+        "{feedback}{title}\n{hint}\nТекущее значение или по умолчанию: {value}"
+    ),
+    "bot.onboarding.use_default_button": "Использовать текущее или по умолчанию",
+    "bot.onboarding.working_days_window": "{feedback}Рабочие дни",
+    "bot.onboarding.reminder_unit_window": (
+        "{feedback}Напоминание об уроке\nТекущее значение или по умолчанию: {value}\n"
+        "Выберите единицу ввода или подтвердите показанное значение в минутах."
+    ),
+    "bot.onboarding.use_default_reminder_button": "Использовать текущие минуты или выкл.",
+    "bot.onboarding.review_window": (
+        "{feedback}Проверка\n{summary}\nВыберите настройку для изменения.\n"
+        "Настройки только сохраняются. Уведомления и соблюдение расписания пока не активны."
+    ),
+    "bot.onboarding.register_button": "Зарегистрироваться",
+    # Home screens.
+    "bot.home.welcome": (
+        "Online Lesson Manager\nНастройки регистрации сохраняются на сервере."
+    ),
+    "bot.home.register_teacher_button": "Зарегистрироваться как преподаватель",
+    "bot.home.register_student_button": "Зарегистрироваться как ученик",
+    "bot.home.continue_button": "Продолжить",
+    "bot.home.details": (
+        "Часовой пояс: {timezone}\nПодтвердите часовой пояс перед регистрацией."
+    ),
+    "bot.home.timezone_button": "Часовой пояс",
+    "bot.home.timezone_window": (
+        "{feedback}Выберите часовой пояс ниже или введите название IANA, "
+        "например Asia/Bangkok."
+    ),
+    "bot.home.use_utc_button": "Использовать UTC",
+    "bot.home.registered_account": "Зарегистрированный аккаунт",
+    "bot.home.timezone_line": "Часовой пояс: {timezone}",
+    "bot.home.digest_line": "Ежедневная сводка (местное время): {digest}",
+    "bot.home.already_registered": (
+        "Вы уже зарегистрированы. Это приглашение не изменило вашу роль или преподавателя."
+    ),
+    "bot.home.teacher_code": "Код преподавателя: {code}",
+    "bot.home.work_hours": "Рабочие часы: {start}–{end}",
+    "bot.home.workdays": "Рабочие дни: {days}",
+    "bot.home.lesson_break_minutes": "Урок/перерыв, минуты: {lesson}/{break_minutes}",
+    "bot.home.limits": "Лимиты подряд/в день: {consecutive}/{daily}",
+    "bot.home.teacher_profile_unavailable": "Профиль преподавателя недоступен.",
+    "bot.home.student_profile_unavailable": "Профиль ученика недоступен.",
+    "bot.home.lesson_reminder_line": "Напоминание об уроке: {value}",
+    "bot.home.homework_reminder_line": "Напоминание о домашнем задании: {value}",
+    "bot.home.student_invitation": "Приглашение для ученика: {invitation}",
+    "bot.home.add_lesson_button": "Добавить урок",
+    "bot.home.manage_events_button": "Управление событиями",
+    "bot.home.teacher_homework_button": "Задать домашнее задание",
+    "bot.home.manage_homework_button": "Управление домашними заданиями",
+    "bot.home.students_button": "Ученики",
+    "bot.home.broadcast_button": "Рассылка",
+    "bot.home.student_homework_button": "Домашние задания",
+    "bot.home.breaks_button": "Перерывы",
+    "bot.home.today_button": "Сегодня",
+    "bot.home.week_button": "Эта неделя",
+    "bot.home.offline_window": (
+        "{feedback}Здесь доступны только ранее сохранённые расписания. Отправьте /start, "
+        "когда сервер будет доступен, чтобы вернуть действия с аккаунтом."
+    ),
+    "bot.home.unavailable_window": (
+        "{feedback}Отправьте /start, чтобы повторить попытку. Офлайн-аккаунт не создаётся."
+    ),
+    # Settings.
+    "bot.settings.field.work_start": "Начало работы",
+    "bot.settings.field.work_end": "Конец работы",
+    "bot.settings.field.lesson_length": "Длительность урока",
+    "bot.settings.field.between_lessons_break": "Перерыв между уроками",
+    "bot.settings.field.max_consecutive_lessons": "Лимит уроков подряд",
+    "bot.settings.field.max_lessons_per_day": "Уроков в день",
+    "bot.settings.field.working_days": "Рабочие дни",
+    "bot.settings.field.timezone": "Часовой пояс",
+    "bot.settings.field.notification_lessons_today": "Время ежедневной сводки",
+    "bot.settings.field.notification_lesson": "Напоминание об уроке",
+    "bot.settings.field.notification_homework": "Напоминание о домашнем задании",
+    "bot.settings.prompt.timezone": (
+        "Введите корректный часовой пояс IANA, например Asia/Bangkok."
+    ),
+    "bot.settings.prompt.clock": "Введите время в формате ЧЧ:ММ, ЧЧ ММ или ЧЧ/ММ.",
+    "bot.settings.prompt.positive_minutes": "Введите положительное количество минут.",
+    "bot.settings.prompt.between_lessons_break": (
+        "Введите минуты; 0 допустим. Это относится только к новым урокам; существующие "
+        "уроки и серии сохраняют свою длительность перерыва."
+    ),
+    "bot.settings.prompt.positive_lessons": "Введите положительное количество уроков.",
+    "bot.settings.prompt.lesson_reminder_hours": (
+        "Введите положительное количество часов."
+    ),
+    "bot.settings.prompt.lesson_reminder_minutes": (
+        "Введите положительное количество минут."
+    ),
+    "bot.settings.prompt.positive_days": "Введите положительное количество дней.",
+    "bot.settings.field_window": (
+        "{feedback}{title}\n{hint}\nТекущее значение: {value}\n"
+        "Часовой пояс: {timezone}\n{notice}"
+    ),
+    "bot.settings.work_start_end_missing": "Укажите начало и конец работы.",
+    "bot.settings.working_days_window": (
+        "{feedback}Рабочие дни\nВыберите хотя бы один день недели."
+    ),
+    "bot.settings.apply_working_days_button": "Применить рабочие дни",
+    "bot.settings.reload_failed_after_save": (
+        "{message} Текущие настройки не удалось перезагрузить."
+    ),
+    "bot.settings.reloaded_after_save": "{message} Текущие настройки перезагружены.",
+    "bot.settings.outcome_unknown": (
+        "Результат сохранения неизвестен. Перезагрузите последние настройки перед "
+        "повтором; запись повторяться не будет."
+    ),
+    "bot.settings.saved_account": "Настройки аккаунта сохранены.",
+    "bot.settings.no_account_changes": "Нет изменений аккаунта для сохранения.",
+    "bot.settings.saved_teacher": "Настройки преподавателя сохранены.",
+    "bot.settings.between_lessons_break_note": (
+        "Это изменение применяется только к новым урокам; существующие уроки и серии "
+        "не меняются."
+    ),
+    "bot.settings.no_teacher_changes": (
+        "Нет изменений профиля преподавателя для сохранения."
+    ),
+    "bot.settings.saved_student": "Настройки уведомлений ученика сохранены.",
+    "bot.settings.no_student_changes": (
+        "Нет изменений уведомлений ученика для сохранения."
+    ),
+    "bot.settings.changes_discarded": "Несохранённые изменения отменены.",
+    "bot.settings.reload_error": "Не удалось перезагрузить настройки: {error}",
+    "bot.settings.reloaded": "Последние настройки загружены с сервера.",
+    "bot.settings.menu_window": "{feedback}{title}\n{notice}",
+    "bot.settings.menu_title_teacher": "Настройки преподавателя",
+    "bot.settings.menu_title_student": "Уведомления ученика",
+    "bot.settings.account_button": "Настройки аккаунта",
+    "bot.settings.teacher_button": "Настройки преподавателя",
+    "bot.settings.student_button": "Уведомления ученика",
+    "bot.settings.reload_button": "Перезагрузить настройки",
+    "bot.settings.home_button": "На главную",
+    "bot.settings.account_window": (
+        "{feedback}Настройки аккаунта\nЧасовой пояс: {timezone}\n"
+        "Ежедневная сводка (местное время): {digest}\n"
+        "Отключение времени сводки также отключает напоминания о невыполненных домашних "
+        "заданиях, которые используют это время отправки.\n"
+        "Смена часового пояса не переносит сохранённые моменты событий.\n{notice}"
+    ),
+    "bot.settings.change_timezone_button": "Сменить часовой пояс",
+    "bot.settings.change_digest_button": "Изменить время сводки",
+    "bot.settings.disable_digest_button": "Отключить сводку",
+    "bot.settings.save_account_button": "Сохранить настройки аккаунта",
+    "bot.settings.cancel_changes_button": "Отменить изменения",
+    "bot.settings.teacher_window": "{feedback}Настройки преподавателя\n{profile}\n{notice}",
+    "bot.settings.working_days_line": "Рабочие дни: {days}",
+    "bot.settings.solution_alerts_line": "Уведомления о решениях учеников: {state}",
+    "bot.settings.solution_alerts_turn_on": "Включить уведомления о решениях учеников",
+    "bot.settings.solution_alerts_turn_off": "Выключить уведомления о решениях учеников",
+    "bot.settings.save_teacher_button": "Сохранить настройки преподавателя",
+    "bot.settings.student_window": (
+        "{feedback}Уведомления ученика\nНапоминание об уроке: {reminder}\n"
+        "Напоминание о невыполненном домашнем задании: {homework}\n"
+        "Уведомления о новых заданиях: {assignment_alerts}\n"
+        "Напоминания об уроках и невыполненных заданиях требуют текущего видимого "
+        "связанного урока. Уведомления о новых заданиях независимы.\n{notice}"
+    ),
+    "bot.settings.change_lesson_reminder_button": "Изменить напоминание об уроке",
+    "bot.settings.disable_lesson_reminder_button": "Отключить напоминание об уроке",
+    "bot.settings.change_homework_reminder_button": (
+        "Изменить напоминание о домашнем задании"
+    ),
+    "bot.settings.disable_homework_reminder_button": (
+        "Отключить напоминание о домашнем задании"
+    ),
+    "bot.settings.assignment_alerts_turn_on": "Включить уведомления о новых заданиях",
+    "bot.settings.assignment_alerts_turn_off": "Выключить уведомления о новых заданиях",
+    "bot.settings.save_student_button": "Сохранить уведомления ученика",
+    "bot.settings.reminder_unit_window": (
+        "{feedback}Напоминание об уроке: {current}\nВыберите единицу ввода явно."
+    ),
+    "bot.settings.unavailable_window": (
+        "{feedback}Повторите загрузку настроек с сервера."
+    ),
+    # Broadcast.
+    "bot.broadcast.status.pending": "Ожидает",
+    "bot.broadcast.status.retrying": "Повтор",
+    "bot.broadcast.status.sent": "Отправлено",
+    "bot.broadcast.status.suppressed": "Подавлено",
+    "bot.broadcast.status.failed": "Ошибка",
+    "bot.broadcast.status.unknown": "Неизвестно",
+    "bot.broadcast.student_fallback": "Ученик",
+    "bot.broadcast.message_label": "Сообщение",
+    "bot.broadcast.results_loading": "Загружаем результаты доставки…",
+    "bot.broadcast.queued_status": (
+        "Поставлено в очередь на доставку; «Отправлено» означает, что Telegram принял "
+        "сообщение от бота."
+    ),
+    "bot.broadcast.not_queued": "Рассылка пока не поставлена в очередь.",
+    "bot.broadcast.preview_counts": (
+        "Получатели: {recipients}; доступны для отправки: {eligible}; "
+        "недоступны: {unsendable}."
+    ),
+    "bot.broadcast.results_unavailable": "Результаты доставки пока недоступны.",
+    "bot.broadcast.no_recipient_results": "(На этой странице нет результатов по получателям.)",
+    "bot.broadcast.counts": (
+        "Ожидает: {pending}; повтор: {retrying}; отправлено: {sent}; "
+        "подавлено: {suppressed}; ошибка: {failed}; неизвестно: {unknown}."
+    ),
+    "bot.broadcast.review_again": (
+        "Проверьте сообщение и запросите предпросмотр заново перед отправкой."
+    ),
+    "bot.broadcast.operation_unrecoverable": (
+        "Ожидающую операцию невозможно восстановить. Обратитесь в поддержку."
+    ),
+    "bot.broadcast.operation_invalid": "Ожидающая операция некорректна: {error}",
+    "bot.broadcast.operation_key_missing": "Ключ ожидающей операции отсутствует.",
+    "bot.broadcast.no_publication_yet": (
+        "Публикация пока не зафиксирована. Повторите только эту же операцию."
+    ),
+    "bot.broadcast.broadcast_key_missing": "Ключ операции рассылки отсутствует.",
+    "bot.broadcast.compose_window": (
+        "{feedback}Составьте текст рассылки без форматирования (1–4096 символов), "
+        "затем проверьте точный текст и количество получателей.\n"
+        "{text_heading}{text_page}"
+    ),
+    "bot.broadcast.previous_message_button": "Предыдущее сообщение",
+    "bot.broadcast.next_message_button": "Следующее сообщение",
+    "bot.broadcast.preview_button": "Предпросмотр",
+    "bot.broadcast.review_window": (
+        "{feedback}Только предпросмотр — ничего не отправлено.\n"
+        "{preview_counts}\n{text_heading}{text_page}"
+    ),
+    "bot.broadcast.confirm_button": "Подтвердить рассылку",
+    "bot.broadcast.outcome_window": (
+        "{feedback}Результат публикации неизвестен. Не начинайте новую рассылку. "
+        "Проверьте или повторите именно эту операцию.\n"
+        "Ключ операции: {operation_key}"
+    ),
+    "bot.broadcast.check_status_button": "Проверить статус публикации",
+    "bot.broadcast.retry_same_button": "Повторить ту же операцию",
+    "bot.broadcast.results_window": (
+        "{feedback}{status_text}\n{result_counts}\n{result_page}{recipient_lines}"
+    ),
+    "bot.broadcast.previous_results_button": "Предыдущие результаты",
+    "bot.broadcast.next_results_button": "Следующие результаты",
+    "bot.broadcast.home_button": "На главную",
 }

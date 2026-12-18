@@ -6,6 +6,6 @@ Keys are lowercase dotted paths ``<area>.<screen>.<name>`` (for example
 Machine contracts (error codes, API fields, callback IDs) are never translated.
 """
 
-from i18n.lookup import DEFAULT_LOCALE, plural, t
+from i18n.lookup import DEFAULT_LOCALE, plural, t, template
 
-__all__ = ["DEFAULT_LOCALE", "plural", "t"]
+__all__ = ["DEFAULT_LOCALE", "plural", "t", "template"]

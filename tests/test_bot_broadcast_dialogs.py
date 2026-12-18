@@ -129,14 +129,14 @@ async def test_preview_cancel_is_nonpublishing_and_broadcast_is_teacher_only(
         student_screen_id = student_driver.session.last_message.message_id
 
         await teacher_driver.text("/start")
-        await teacher_driver.click("Broadcast")
+        await teacher_driver.click("Рассылка")
         await teacher_driver.text("<Hello & welcome> 💌")
-        await teacher_driver.click("Preview")
+        await teacher_driver.click("Предпросмотр")
 
         assert "&lt;Hello &amp; welcome&gt; 💌" in (
             teacher_driver.session.last_message.text
         )
-        assert "Recipients: 2; routable: 2; unsendable: 0." in (
+        assert "Получатели: 2; доступны для отправки: 2; недоступны: 0." in (
             teacher_driver.session.last_message.text
         )
         assert not any(request.url.path == BROADCAST_ROOT for request in requests)
@@ -151,15 +151,15 @@ async def test_preview_cancel_is_nonpublishing_and_broadcast_is_teacher_only(
             == 0
         )
 
-        await teacher_driver.click("Cancel")
+        await teacher_driver.click("Отмена")
         assert student_driver.session.last_message.text == student_screen_text
         assert student_driver.session.last_message.message_id == student_screen_id
-        await student_driver.click("Back to home")
+        await student_driver.click("На главную")
         assert student_driver.session.last_message.text != student_screen_text
         markup = student_driver.session.last_message.reply_markup
         assert markup is not None
         assert all(
-            button.text != "Broadcast"
+            button.text != "Рассылка"
             for row in markup.inline_keyboard
             for button in row
         )
@@ -215,17 +215,17 @@ async def test_confirmation_reconciles_lost_response_and_results_reload_and_page
         student_home_text = student_driver.session.last_message.text
         student_home_id = student_driver.session.last_message.message_id
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
         await driver.text("Please read the update.")
-        await driver.click("Preview")
-        assert "Preview only — nothing has been sent." in (
+        await driver.click("Предпросмотр")
+        assert "Только предпросмотр — ничего не отправлено." in (
             driver.session.last_message.text
         )
-        assert "routable: 12" in driver.session.last_message.text
+        assert "доступны для отправки: 12" in driver.session.last_message.text
 
-        await driver.click("Confirm broadcast")
-        assert "publish outcome is unknown" in driver.session.last_message.text
-        driver.callback_data("Check publication status")
+        await driver.click("Подтвердить рассылку")
+        assert "Результат публикации неизвестен" in driver.session.last_message.text
+        driver.callback_data("Проверить статус публикации")
         assert (
             await db_session.scalar(select(func.count()).select_from(TeacherBroadcast))
             == 1
@@ -251,14 +251,14 @@ async def test_confirmation_reconciles_lost_response_and_results_reload_and_page
             intent.recipient_id for intent in queued_intents
         }
 
-        await driver.click("Check publication status")
-        assert "Queued for delivery" in driver.session.last_message.text
-        assert "Pending: 12" in driver.session.last_message.text
-        assert "Broadcast Student 00: Pending" in driver.session.last_message.text
-        driver.callback_data("Next results")
-        await driver.click("Next results")
+        await driver.click("Проверить статус публикации")
+        assert "Поставлено в очередь на доставку" in driver.session.last_message.text
+        assert "Ожидает: 12" in driver.session.last_message.text
+        assert "Broadcast Student 00: Ожидает" in driver.session.last_message.text
+        driver.callback_data("Следующие результаты")
+        await driver.click("Следующие результаты")
         assert "Страница 2 из 2" in driver.session.last_message.text
-        assert "Broadcast Student 10: Pending" in driver.session.last_message.text
+        assert "Broadcast Student 10: Ожидает" in driver.session.last_message.text
 
         claimed = await claim_pending_intents(
             db_session,
@@ -275,9 +275,9 @@ async def test_confirmation_reconciles_lost_response_and_results_reload_and_page
             ),
             now=datetime.now(UTC) + timedelta(seconds=2),
         )
-        await driver.click("Previous results")
-        assert "sent: 1" in driver.session.last_message.text
-        assert "Pending: 11" in driver.session.last_message.text
+        await driver.click("Предыдущие результаты")
+        assert "отправлено: 1" in driver.session.last_message.text
+        assert "Ожидает: 11" in driver.session.last_message.text
         assert (
             len(
                 [
@@ -314,9 +314,9 @@ async def test_stale_preview_returns_to_editable_draft(
     driver, _api, http, _requests = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
         await driver.text("Roster-sensitive text")
-        await driver.click("Preview")
+        await driver.click("Предпросмотр")
         db_session.add(
             User(
                 id=uuid4(),
@@ -332,7 +332,7 @@ async def test_stale_preview_returns_to_editable_draft(
         )
         await db_session.commit()
 
-        await driver.click("Confirm broadcast")
+        await driver.click("Подтвердить рассылку")
 
         assert "Предпросмотрите рассылку снова" in driver.session.last_message.text
         assert "Roster-sensitive text" in driver.session.last_message.text
@@ -353,18 +353,18 @@ async def test_maximum_broadcast_preview_is_escaped_and_length_safe(
     driver, _api, http, _requests = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
         await driver.text("&" * 4096)
-        await driver.click("Preview")
+        await driver.click("Предпросмотр")
 
         first_page = driver.session.last_message.text
-        assert "Message (page 1 of 4)" in first_page
+        assert "Сообщение (page 1 of 4)" in first_page
         assert "&amp;" in first_page
         assert rendered_utf16_length(first_page) < 4096
 
-        await driver.click("Next message")
+        await driver.click("Следующее сообщение")
         second_page = driver.session.last_message.text
-        assert "Message (page 2 of 4)" in second_page
+        assert "Сообщение (page 2 of 4)" in second_page
         assert rendered_utf16_length(second_page) < 4096
     finally:
         await _close(driver, http)
@@ -383,9 +383,9 @@ async def test_backend_outage_during_preview_keeps_broadcast_unpublished(
     )
     try:
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
         await driver.text("A message to preview")
-        await driver.click("Preview")
+        await driver.click("Предпросмотр")
 
         assert "недоступен" in driver.session.last_message.text.casefold()
         assert any(
@@ -414,7 +414,7 @@ async def test_accepted_broadcast_text_is_removed_and_single_page_results_have_n
     driver, _api, http, _requests = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
 
         invalid_message_id = driver.update_id + 1
         await driver.text("x" * 4097)
@@ -426,11 +426,11 @@ async def test_accepted_broadcast_text_is_removed_and_single_page_results_have_n
         assert driver.deleted_message_ids()[-1] == message_id
         assert "Draft stays visible" in driver.session.last_message.text
 
-        await driver.click("Preview")
-        await driver.click("Confirm broadcast")
-        assert "Queued for delivery" in driver.session.last_message.text
-        assert "Page " not in driver.session.last_message.text
-        assert "Broadcast Student 00: Pending" in driver.session.last_message.text
+        await driver.click("Предпросмотр")
+        await driver.click("Подтвердить рассылку")
+        assert "Поставлено в очередь на доставку" in driver.session.last_message.text
+        assert "Страница " not in driver.session.last_message.text
+        assert "Broadcast Student 00: Ожидает" in driver.session.last_message.text
     finally:
         await _close(driver, http)
 
@@ -444,13 +444,13 @@ async def test_broadcast_text_delete_failure_warns_without_failing(
     driver, _api, http, _requests = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Broadcast")
+        await driver.click("Рассылка")
         driver.session.delete_failure = "Bad Request: message to delete not found"
         await driver.text("Still accepted")
         text = driver.session.last_message.text
         assert "Ввод принят, но Telegram не смог удалить ваше сообщение" in text
         assert "Still accepted" in text
-        assert "Preview" in [
+        assert "Предпросмотр" in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row

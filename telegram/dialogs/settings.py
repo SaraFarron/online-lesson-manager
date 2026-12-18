@@ -10,6 +10,7 @@ from aiogram_dialog.widgets.kbd.select import ManagedMultiselect
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
 
+from i18n import plural, t, template
 from telegram.api import (
     BackendClient,
     BackendError,
@@ -40,12 +41,12 @@ TEACHER_FIELDS = (
     "max_lessons_per_day",
 )
 TEACHER_FIELD_LABELS = {
-    "work_start": "Work starts",
-    "work_end": "Work ends",
-    "lesson_length": "Lesson length",
-    "between_lessons_break": "Between-lesson break",
-    "max_consecutive_lessons": "Consecutive lesson limit",
-    "max_lessons_per_day": "Lessons per day",
+    "work_start": t("bot.settings.field.work_start"),
+    "work_end": t("bot.settings.field.work_end"),
+    "lesson_length": t("bot.settings.field.lesson_length"),
+    "between_lessons_break": t("bot.settings.field.between_lessons_break"),
+    "max_consecutive_lessons": t("bot.settings.field.max_consecutive_lessons"),
+    "max_lessons_per_day": t("bot.settings.field.max_lessons_per_day"),
 }
 
 
@@ -213,7 +214,7 @@ async def cancel_section(
         data["teacher_draft"] = original
     elif section == "student":
         data["student_draft"] = data["student_original"].copy()
-    data.update(error="", notice="Unsaved changes discarded.")
+    data.update(error="", notice=t("bot.settings.changes_discarded"))
     await manager.switch_to(SettingsScreens.menu, show_mode=ShowMode.EDIT)
 
 
@@ -318,35 +319,47 @@ async def choose_reminder_unit(
 def _field_prompt(manager: DialogManager) -> tuple[str, str]:
     key = manager.dialog_data.get("field_key")
     section = manager.dialog_data.get("section")
+    reminder_unit = manager.dialog_data.get("reminder_unit")
     prompts = {
         "timezone": (
-            "Timezone",
-            "Enter a valid IANA timezone, for example Asia/Bangkok.",
+            t("bot.settings.field.timezone"),
+            t("bot.settings.prompt.timezone"),
         ),
         "notification_lessons_today": (
-            "Daily digest time",
-            "Enter local time as HH:MM, HH MM or HH/MM.",
+            t("bot.settings.field.notification_lessons_today"),
+            t("bot.settings.prompt.clock"),
         ),
-        "work_start": ("Work starts", "Enter a time as HH:MM, HH MM or HH/MM."),
-        "work_end": ("Work ends", "Enter a time as HH:MM, HH MM or HH/MM."),
-        "lesson_length": ("Lesson length", "Enter positive minutes."),
+        "work_start": (
+            t("bot.settings.field.work_start"),
+            t("bot.settings.prompt.clock"),
+        ),
+        "work_end": (
+            t("bot.settings.field.work_end"),
+            t("bot.settings.prompt.clock"),
+        ),
+        "lesson_length": (
+            t("bot.settings.field.lesson_length"),
+            t("bot.settings.prompt.positive_minutes"),
+        ),
         "between_lessons_break": (
-            "Between-lesson break",
-            "Enter minutes; 0 is allowed. This applies to new lessons only; "
-            "existing lessons and series keep their saved break duration.",
+            t("bot.settings.field.between_lessons_break"),
+            t("bot.settings.prompt.between_lessons_break"),
         ),
         "max_consecutive_lessons": (
-            "Consecutive lesson limit",
-            "Enter a positive number of lessons.",
+            t("bot.settings.field.max_consecutive_lessons"),
+            t("bot.settings.prompt.positive_lessons"),
         ),
-        "max_lessons_per_day": ("Lessons per day", "Enter a positive lesson count."),
+        "max_lessons_per_day": (
+            t("bot.settings.field.max_lessons_per_day"),
+            t("bot.settings.prompt.positive_lessons"),
+        ),
         "notification_lesson": (
-            "Lesson reminder",
-            f"Enter a positive number of {manager.dialog_data.get('reminder_unit')}.",
+            t("bot.settings.field.notification_lesson"),
+            t(f"bot.settings.prompt.lesson_reminder_{reminder_unit}"),
         ),
         "notification_homework": (
-            "Homework reminder",
-            "Enter a positive number of days.",
+            t("bot.settings.field.notification_homework"),
+            t("bot.settings.prompt.positive_days"),
         ),
     }
     if key not in prompts:
@@ -370,19 +383,19 @@ def _current_field_value(data: dict[str, Any]) -> Any:
 
 def _format_field_value(key: str, value: Any, unit: str | None) -> str:
     if value is None:
-        return "off"
+        return t("bot.common.off")
     if key == "notification_lessons_today":
         return digest_clock(value)
     if key == "working_days":
         return ", ".join(DAY_NAMES[day - 1] for day in value)
     if key == "notification_lesson":
         if unit == "hours" and value % 60 == 0:
-            return f"{value // 60} hours"
-        return f"{value} minutes"
+            return plural("shared.duration.hours", value // 60)
+        return plural("shared.duration.minutes", value)
     if key == "notification_homework":
-        return f"{value} days"
+        return plural("bot.common.days", value)
     if key in {"lesson_length", "between_lessons_break"}:
-        return f"{value} minutes"
+        return plural("shared.duration.minutes", value)
     return str(value)
 
 
@@ -431,7 +444,7 @@ async def field_input(
         elif key == "notification_lesson":
             unit = data.get("reminder_unit")
             if unit not in {"hours", "minutes"}:
-                raise ValueError("Choose hours or minutes before entering a value.")
+                raise ValueError(t("bot.common.choose_unit"))
             number = parse_integer(value, maximum=10 if unit == "hours" else 600)
             parsed = number * 60 if unit == "hours" else number
         elif key == "between_lessons_break":
@@ -488,7 +501,7 @@ async def save_working_days(
         raise TypeError("Working-days widget missing")
     selected = sorted(int(day) for day in widget.get_checked())
     if not selected:
-        manager.dialog_data["error"] = "Select at least one working day."
+        manager.dialog_data["error"] = t("bot.common.select_working_day")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data["teacher_draft"]["working_days"] = selected
@@ -498,16 +511,14 @@ async def save_working_days(
 
 def _validate_teacher_draft(draft: dict[str, Any]) -> None:
     if not draft["working_days"]:
-        raise ValueError("Select at least one working day.")
+        raise ValueError(t("bot.common.select_working_day"))
     work_start, work_end = draft["work_start"], draft["work_end"]
     if work_start is None or work_end is None:
-        raise ValueError("Configure both work start and work end.")
+        raise ValueError(t("bot.settings.work_start_end_missing"))
     if parse_clock(work_end) <= parse_clock(work_start):
-        raise ValueError("Work end must be later than work start.")
+        raise ValueError(t("bot.common.work_end_after_start"))
     if draft["max_consecutive_lessons"] > draft["max_lessons_per_day"]:
-        raise ValueError(
-            "Consecutive lesson limit cannot exceed the daily lesson limit."
-        )
+        raise ValueError(t("bot.settings.consecutive_exceeds_daily"))
 
 
 async def _complete_save(
@@ -526,7 +537,7 @@ async def _complete_save(
             saving=False,
             needs_reload=True,
             error=str(exc),
-            warning=f"{success_message} Current settings could not be reloaded.",
+            warning=t("bot.settings.reload_failed_after_save", message=success_message),
             notice="",
         )
         await manager.switch_to(SettingsScreens.menu, show_mode=ShowMode.EDIT)
@@ -536,7 +547,7 @@ async def _complete_save(
         section=None,
         saving=False,
         needs_reload=False,
-        notice=f"{success_message} Current settings were reloaded.",
+        notice=t("bot.settings.reloaded_after_save", message=success_message),
         error="",
         warning="",
     )
@@ -551,10 +562,7 @@ async def _write_failed(
     if isinstance(error, BackendOutcomeUnknown):
         data.update(
             needs_reload=True,
-            warning=(
-                "The save outcome is unknown. Reload the latest settings before "
-                "trying again; the write will not be repeated."
-            ),
+            warning=t("bot.settings.outcome_unknown"),
             error="",
             notice="",
         )
@@ -574,7 +582,7 @@ async def save_account(
         return
     changes = _changed(data["account_original"], data["account_draft"])
     if not changes:
-        data["error"] = "There are no account changes to save."
+        data["error"] = t("bot.settings.no_account_changes")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -591,7 +599,7 @@ async def save_account(
     except (BackendError, BackendUnavailable) as exc:
         await _write_failed(manager, exc)
         return
-    await _complete_save(callback, manager, "Account settings saved.")
+    await _complete_save(callback, manager, t("bot.settings.saved_account"))
 
 
 async def save_teacher(
@@ -604,7 +612,7 @@ async def save_teacher(
         return
     changes = _changed(data["teacher_original"], data["teacher_draft"])
     if not changes:
-        data["error"] = "There are no teacher-profile changes to save."
+        data["error"] = t("bot.settings.no_teacher_changes")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -625,12 +633,9 @@ async def save_teacher(
     except (BackendError, BackendUnavailable) as exc:
         await _write_failed(manager, exc)
         return
-    success_message = "Teacher settings saved."
+    success_message = t("bot.settings.saved_teacher")
     if "between_lessons_break" in changes:
-        success_message += (
-            " This change applies to new lessons only; existing lessons and "
-            "series are unchanged."
-        )
+        success_message += " " + t("bot.settings.between_lessons_break_note")
     await _complete_save(callback, manager, success_message)
 
 
@@ -644,7 +649,7 @@ async def save_student(
         return
     changes = _changed(data["student_original"], data["student_draft"])
     if not changes:
-        data["error"] = "There are no student-notification changes to save."
+        data["error"] = t("bot.settings.no_student_changes")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -664,7 +669,7 @@ async def save_student(
     except (BackendError, BackendUnavailable) as exc:
         await _write_failed(manager, exc)
         return
-    await _complete_save(callback, manager, "Student notification settings saved.")
+    await _complete_save(callback, manager, t("bot.settings.saved_student"))
 
 
 async def _reload_settings(callback: CallbackQuery, manager: DialogManager) -> None:
@@ -678,13 +683,13 @@ async def _reload_settings(callback: CallbackQuery, manager: DialogManager) -> N
     except (BackendError, BackendUnavailable, ValueError) as exc:
         manager.dialog_data.update(
             needs_reload=True,
-            error=f"Could not reload settings: {exc}",
+            error=t("bot.settings.reload_error", error=str(exc)),
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(refreshed)
     manager.dialog_data.update(
-        notice="Latest settings loaded from the backend.",
+        notice=t("bot.settings.reloaded"),
         error="",
         needs_reload=False,
     )
@@ -708,7 +713,10 @@ async def menu_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     view = SessionView.model_validate(data["view"]) if data.get("view") else None
     role = data.get("role")
     return {
-        "role": escape(str(role or "")),
+        "title": {
+            "TEACHER": t("bot.settings.menu_title_teacher"),
+            "STUDENT": t("bot.settings.menu_title_student"),
+        }.get(str(role), ""),
         "notice": escape(str(data.get("notice", ""))),
         "feedback": _feedback(data),
         "can_open": not data.get("needs_reload") and view is not None,
@@ -751,17 +759,24 @@ async def teacher_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any
     ]
     lines.insert(
         2,
-        "Working days: "
-        + ", ".join(DAY_NAMES[day - 1] for day in draft["working_days"]),
+        t(
+            "bot.settings.working_days_line",
+            days=", ".join(DAY_NAMES[day - 1] for day in draft["working_days"]),
+        ),
     )
     alerts_enabled = draft["notification_homework_submission"]
-    lines.append("Student solution alerts: " + ("on" if alerts_enabled else "off"))
+    lines.append(
+        t(
+            "bot.settings.solution_alerts_line",
+            state=t("bot.common.on" if alerts_enabled else "bot.common.off"),
+        )
+    )
     return {
         "profile": escape("\n".join(lines)),
         "submission_alert_toggle": (
-            "Turn off student solution alerts"
+            t("bot.settings.solution_alerts_turn_off")
             if alerts_enabled
-            else "Turn on student solution alerts"
+            else t("bot.settings.solution_alerts_turn_on")
         ),
         "notice": escape(str(data.get("notice", ""))),
         "feedback": _feedback(data),
@@ -789,12 +804,14 @@ async def student_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any
             )
         ),
         "assignment_alerts": (
-            "on" if draft["notification_homework_assignment"] else "off"
+            t("bot.common.on")
+            if draft["notification_homework_assignment"]
+            else t("bot.common.off")
         ),
         "assignment_alert_toggle": (
-            "Turn off new-assignment alerts"
+            t("bot.settings.assignment_alerts_turn_off")
             if draft["notification_homework_assignment"]
-            else "Turn on new-assignment alerts"
+            else t("bot.settings.assignment_alerts_turn_on")
         ),
         "notice": escape(str(data.get("notice", ""))),
         "feedback": _feedback(data),
@@ -843,33 +860,33 @@ async def unavailable_data(dialog_manager: DialogManager, **_: Any) -> dict[str,
 def build_settings_dialog() -> Dialog:
     return Dialog(
         Window(
-            Format("{feedback}{role} settings\n{notice}"),
+            Format(template("bot.settings.menu_window", "feedback", "title", "notice")),
             Button(
-                Const("Account settings"),
+                Const(t("bot.settings.account_button")),
                 id="account",
                 on_click=open_account,
                 when="can_open",
             ),
             Button(
-                Const("Teacher settings"),
+                Const(t("bot.settings.teacher_button")),
                 id="teacher",
                 on_click=open_role_settings,
                 when="is_teacher",
             ),
             Button(
-                Const("Student notifications"),
+                Const(t("bot.settings.student_button")),
                 id="student",
                 on_click=open_role_settings,
                 when="is_student",
             ),
             Button(
-                Const("Reload settings"),
+                Const(t("bot.settings.reload_button")),
                 id="reload",
                 on_click=reload_settings,
                 when="can_reload",
             ),
             Button(
-                Const("Back to home"),
+                Const(t("bot.settings.home_button")),
                 id="home",
                 on_click=return_home,
                 when="can_return_home",
@@ -879,81 +896,89 @@ def build_settings_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}Account preferences\nTimezone: {timezone}\n"
-                "Daily digest (local): {digest}\n"
-                "Turning off the digest time also disables incomplete-homework "
-                "reminders, which use this send time.\n"
-                "Timezone changes do not move stored event instants.\n{notice}"
+                template(
+                    "bot.settings.account_window",
+                    "feedback",
+                    "timezone",
+                    "digest",
+                    "notice",
+                )
             ),
             Button(
-                Const("Change timezone"),
+                Const(t("bot.settings.change_timezone_button")),
                 id="timezone",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Change daily digest"),
+                Const(t("bot.settings.change_digest_button")),
                 id="notification_lessons_today",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Disable daily digest"),
+                Const(t("bot.settings.disable_digest_button")),
                 id="disable_digest",
                 on_click=disable_digest,
                 when="can_disable_digest",
             ),
             Button(
-                Const("Save account settings"),
+                Const(t("bot.settings.save_account_button")),
                 id="save",
                 on_click=save_account,
                 when="can_save",
             ),
-            Button(Const("Cancel changes"), id="cancel", on_click=cancel_section),
-            Button(Const("Back"), id="back", on_click=back_to_menu),
+            Button(
+                Const(t("bot.settings.cancel_changes_button")),
+                id="cancel",
+                on_click=cancel_section,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_menu),
             state=SettingsScreens.account,
             getter=account_data,
         ),
         Window(
-            Format("{feedback}Teacher preferences\n{profile}\n{notice}"),
+            Format(
+                template("bot.settings.teacher_window", "feedback", "profile", "notice")
+            ),
             Button(
-                Const("Work starts"),
+                Const(t("bot.settings.field.work_start")),
                 id="work_start",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Work ends"),
+                Const(t("bot.settings.field.work_end")),
                 id="work_end",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Working days"),
+                Const(t("bot.settings.field.working_days")),
                 id="working_days",
                 on_click=edit_working_days,
                 when="can_edit",
             ),
             Button(
-                Const("Lesson length"),
+                Const(t("bot.settings.field.lesson_length")),
                 id="lesson_length",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Between-lesson break"),
+                Const(t("bot.settings.field.between_lessons_break")),
                 id="between_lessons_break",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Consecutive lesson limit"),
+                Const(t("bot.settings.field.max_consecutive_lessons")),
                 id="max_consecutive_lessons",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Lessons per day"),
+                Const(t("bot.settings.field.max_lessons_per_day")),
                 id="max_lessons_per_day",
                 on_click=edit_field,
                 when="can_edit",
@@ -965,45 +990,51 @@ def build_settings_dialog() -> Dialog:
                 when="can_edit",
             ),
             Button(
-                Const("Save teacher settings"),
+                Const(t("bot.settings.save_teacher_button")),
                 id="save",
                 on_click=save_teacher,
                 when="can_save",
             ),
-            Button(Const("Cancel changes"), id="cancel", on_click=cancel_section),
-            Button(Const("Back"), id="back", on_click=back_to_menu),
+            Button(
+                Const(t("bot.settings.cancel_changes_button")),
+                id="cancel",
+                on_click=cancel_section,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_menu),
             state=SettingsScreens.teacher,
             getter=teacher_data,
         ),
         Window(
             Format(
-                "{feedback}Student notifications\nLesson reminder: {reminder}\n"
-                "Incomplete-homework reminder: {homework}\n"
-                "New assignment alerts: {assignment_alerts}\n"
-                "Lesson and incomplete-homework reminders require a current "
-                "visible linked lesson. Assignment alerts are independent.\n"
-                "{notice}"
+                template(
+                    "bot.settings.student_window",
+                    "feedback",
+                    "reminder",
+                    "homework",
+                    "assignment_alerts",
+                    "notice",
+                )
             ),
             Button(
-                Const("Change lesson reminder"),
+                Const(t("bot.settings.change_lesson_reminder_button")),
                 id="notification_lesson",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Disable lesson reminder"),
+                Const(t("bot.settings.disable_lesson_reminder_button")),
                 id="disable_lesson",
                 on_click=disable_lesson_reminder,
                 when="can_disable_lesson",
             ),
             Button(
-                Const("Change homework reminder"),
+                Const(t("bot.settings.change_homework_reminder_button")),
                 id="notification_homework",
                 on_click=edit_field,
                 when="can_edit",
             ),
             Button(
-                Const("Disable homework reminder"),
+                Const(t("bot.settings.disable_homework_reminder_button")),
                 id="disable_homework",
                 on_click=disable_homework_reminder,
                 when="can_disable_homework",
@@ -1015,28 +1046,39 @@ def build_settings_dialog() -> Dialog:
                 when="can_edit",
             ),
             Button(
-                Const("Save student notifications"),
+                Const(t("bot.settings.save_student_button")),
                 id="save",
                 on_click=save_student,
                 when="can_save",
             ),
-            Button(Const("Cancel changes"), id="cancel", on_click=cancel_section),
-            Button(Const("Back"), id="back", on_click=back_to_menu),
+            Button(
+                Const(t("bot.settings.cancel_changes_button")),
+                id="cancel",
+                on_click=cancel_section,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_menu),
             state=SettingsScreens.student,
             getter=student_data,
         ),
         Window(
             Format(
-                "{feedback}{title}\n{hint}\nCurrent value: {value}\n"
-                "Timezone: {timezone}\n{notice}"
+                template(
+                    "bot.settings.field_window",
+                    "feedback",
+                    "title",
+                    "hint",
+                    "value",
+                    "timezone",
+                    "notice",
+                )
             ),
             TextInput("value", on_success=field_input, on_error=field_input_error),
-            Button(Const("Back"), id="back", on_click=back_to_section),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_section),
             state=SettingsScreens.field,
             getter=field_data,
         ),
         Window(
-            Format("{feedback}Working days\nSelect at least one weekday."),
+            Format(template("bot.settings.working_days_window", "feedback")),
             Column(
                 Multiselect(
                     Format("✓ {item[0]}"),
@@ -1048,43 +1090,54 @@ def build_settings_dialog() -> Dialog:
                 ),
             ),
             Button(
-                Const("Apply working days"),
+                Const(t("bot.settings.apply_working_days_button")),
                 id="apply",
                 on_click=save_working_days,
                 when="can_apply",
             ),
-            Button(Const("Back"), id="back", on_click=back_to_section),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_section),
             state=SettingsScreens.days,
             getter=days_data,
         ),
         Window(
             Format(
-                "{feedback}Lesson reminder: {current}\n"
-                "Choose the input unit explicitly."
+                template("bot.settings.reminder_unit_window", "feedback", "current")
             ),
             Row(
                 Button(
-                    Const("Minutes"),
+                    Const(t("bot.common.minutes_button")),
                     id="minutes",
                     on_click=choose_reminder_unit,
                     when="can_edit",
                 ),
                 Button(
-                    Const("Hours"),
+                    Const(t("bot.common.hours_button")),
                     id="hours",
                     on_click=choose_reminder_unit,
                     when="can_edit",
                 ),
             ),
-            Button(Const("Disable"), id="disable", on_click=disable_lesson_reminder),
-            Button(Const("Back"), id="back", on_click=back_to_section),
+            Button(
+                Const(t("bot.common.disable")),
+                id="disable",
+                on_click=disable_lesson_reminder,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_section),
             state=SettingsScreens.reminder_unit,
             getter=reminder_data,
         ),
         Window(
-            Format("{feedback}Retry loading settings from the backend."),
-            Button(Const("Reload settings"), id="retry", on_click=retry_settings),
-            Button(Const("Back to home"), id="home", on_click=return_home),
+            Format(template("bot.settings.unavailable_window", "feedback")),
+            Button(
+                Const(t("bot.settings.reload_button")),
+                id="retry",
+                on_click=retry_settings,
+            ),
+            Button(
+                Const(t("bot.settings.home_button")),
+                id="home",
+                on_click=return_home,
+            ),
             state=SettingsScreens.unavailable,
             getter=unavailable_data,
         ),

@@ -10,6 +10,7 @@ from aiogram_dialog.widgets.kbd import Button, Row
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
 
+from i18n import t, template
 from telegram.api import (
     BackendError,
     BackendUnavailable,
@@ -30,12 +31,12 @@ from telegram.shared.pagination import page_count, page_label
 
 RESULT_PAGE_SIZE = 10
 _STATUS_LABELS = {
-    "pending": "Pending",
-    "retrying": "Retrying",
-    "sent": "Sent",
-    "suppressed": "Suppressed",
-    "failed": "Failed",
-    "unknown": "Unknown",
+    "pending": "bot.broadcast.status.pending",
+    "retrying": "bot.broadcast.status.retrying",
+    "sent": "bot.broadcast.status.sent",
+    "suppressed": "bot.broadcast.status.suppressed",
+    "failed": "bot.broadcast.status.failed",
+    "unknown": "bot.broadcast.status.unknown",
 }
 
 
@@ -197,7 +198,7 @@ async def confirm_broadcast(
             preview_token=None,
             preview=None,
             preview_text=None,
-            error="Review the message and preview it again before sending.",
+            error=t("bot.broadcast.review_again"),
         )
         await manager.switch_to(BroadcastScreens.compose, show_mode=ShowMode.EDIT)
         return
@@ -217,14 +218,14 @@ async def retry_pending_broadcast(
     raw_payload = data.get("publish_payload")
     raw_key = data.get("operation_key")
     if not isinstance(raw_payload, dict) or not isinstance(raw_key, str):
-        data["error"] = "The pending operation cannot be recovered. Contact support."
+        data["error"] = t("bot.broadcast.operation_unrecoverable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
         request = TeacherBroadcastPublishRequest.model_validate(raw_payload)
         operation_key = UUID(raw_key)
     except (ValidationError, ValueError) as exc:
-        data["error"] = f"The pending operation is invalid: {exc}"
+        data["error"] = t("bot.broadcast.operation_invalid", error=str(exc))
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _publish_operation(callback, manager, request, operation_key)
@@ -329,7 +330,7 @@ async def reconcile_pending_broadcast(
     data = manager.dialog_data
     raw_key = data.get("operation_key")
     if not isinstance(raw_key, str):
-        data["error"] = "The pending operation key is missing."
+        data["error"] = t("bot.broadcast.operation_key_missing")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -344,9 +345,7 @@ async def reconcile_pending_broadcast(
             data.update(
                 outcome_missing=True,
                 error="",
-                warning=(
-                    "No publication is recorded yet. Retry only this same operation."
-                ),
+                warning=t("bot.broadcast.no_publication_yet"),
             )
         else:
             data.update(error="", warning=str(exc))
@@ -411,7 +410,7 @@ async def _load_results(
     data = manager.dialog_data
     raw_key = data.get("operation_key")
     if not isinstance(raw_key, str):
-        data["error"] = "The broadcast operation key is missing."
+        data["error"] = t("bot.broadcast.broadcast_key_missing")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     data.update(results_skip=skip, loading_results=True, error="", warning="")
@@ -447,7 +446,7 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
     text_page = homework_text_page(
         str(data.get("text") or ""),
         int(data.get("text_page", 0)),
-        label="Message",
+        label=t("bot.broadcast.message_label"),
     )
     raw_preview = data.get("preview")
     preview = (
@@ -464,7 +463,8 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
     recipient_lines = []
     if results is not None:
         recipient_lines = [
-            f"{escape(item.student_name or 'Student')}: {_STATUS_LABELS[item.status]}"
+            f"{escape(item.student_name or t('bot.broadcast.student_fallback'))}: "
+            f"{t(_STATUS_LABELS[item.status])}"
             for item in results.recipients
         ]
     result_label = ""
@@ -477,11 +477,11 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
             result_label += "\n"
     publication = data.get("publication")
     status_text = (
-        "Loading delivery results…"
+        t("bot.broadcast.results_loading")
         if data.get("loading_results")
-        else "Queued for delivery; sent means the bot received Telegram's acceptance."
+        else t("bot.broadcast.queued_status")
         if publication is not None
-        else "No broadcast has been queued."
+        else t("bot.broadcast.not_queued")
     )
     return {
         "feedback": feedback_block(
@@ -494,9 +494,12 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
         "has_previous_text_page": text_page.has_previous,
         "has_next_text_page": text_page.has_next,
         "preview_counts": (
-            f"Recipients: {preview.recipient_count}; "
-            f"routable: {preview.eligible_count}; "
-            f"unsendable: {preview.unsendable_count}."
+            t(
+                "bot.broadcast.preview_counts",
+                recipients=preview.recipient_count,
+                eligible=preview.eligible_count,
+                unsendable=preview.unsendable_count,
+            )
             if preview is not None
             else ""
         ),
@@ -506,12 +509,12 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
         "result_counts": (
             _format_counts(results)
             if results is not None
-            else "Delivery results are not available yet."
+            else t("bot.broadcast.results_unavailable")
         ),
         "recipient_lines": (
             "\n".join(recipient_lines)
             if recipient_lines
-            else "(No recipient results on this page.)"
+            else t("bot.broadcast.no_recipient_results")
         ),
         "result_page": result_label,
         "has_previous_results": results is not None and results.skip > 0,
@@ -529,10 +532,14 @@ async def broadcast_data(dialog_manager: DialogManager, **_: Any) -> dict[str, A
 
 def _format_counts(results: TeacherBroadcastResults) -> str:
     counts = results.counts
-    return (
-        f"Pending: {counts.pending}; retrying: {counts.retrying}; "
-        f"sent: {counts.sent}; suppressed: {counts.suppressed}; "
-        f"failed: {counts.failed}; unknown: {counts.unknown}."
+    return t(
+        "bot.broadcast.counts",
+        pending=counts.pending,
+        retrying=counts.retrying,
+        sent=counts.sent,
+        suppressed=counts.suppressed,
+        failed=counts.failed,
+        unknown=counts.unknown,
     )
 
 
@@ -540,9 +547,12 @@ def build_broadcast_dialog() -> Dialog:
     return Dialog(
         Window(
             Format(
-                "{feedback}Compose a plain-text message (1–4096 characters), then "
-                "preview the exact text and recipient counts.\n"
-                "{text_heading}{text_page}"
+                template(
+                    "bot.broadcast.compose_window",
+                    "feedback",
+                    "text_heading",
+                    "text_page",
+                )
             ),
             TextInput(
                 "broadcast_text",
@@ -552,60 +562,69 @@ def build_broadcast_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous message"),
+                    Const(t("bot.broadcast.previous_message_button")),
                     id="previous_text",
                     on_click=previous_text_page,
                     when="has_previous_text_page",
                 ),
                 Button(
-                    Const("Next message"),
+                    Const(t("bot.broadcast.next_message_button")),
                     id="next_text",
                     on_click=next_text_page,
                     when="has_next_text_page",
                 ),
             ),
             Button(
-                Const("Preview"),
+                Const(t("bot.broadcast.preview_button")),
                 id="preview",
                 on_click=preview_broadcast,
                 when="has_text",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=cancel_broadcast),
+            Button(
+                Const(t("bot.common.cancel")),
+                id="cancel",
+                on_click=cancel_broadcast,
+            ),
             state=BroadcastScreens.compose,
         ),
         Window(
             Format(
-                "{feedback}Preview only — nothing has been sent.\n"
-                "{preview_counts}\n{text_heading}{text_page}"
+                template(
+                    "bot.broadcast.review_window",
+                    "feedback",
+                    "preview_counts",
+                    "text_heading",
+                    "text_page",
+                )
             ),
             Row(
                 Button(
-                    Const("Previous message"),
+                    Const(t("bot.broadcast.previous_message_button")),
                     id="previous_text",
                     on_click=previous_text_page,
                     when="has_previous_text_page",
                 ),
                 Button(
-                    Const("Next message"),
+                    Const(t("bot.broadcast.next_message_button")),
                     id="next_text",
                     on_click=next_text_page,
                     when="has_next_text_page",
                 ),
             ),
             Button(
-                Const("Confirm broadcast"),
+                Const(t("bot.broadcast.confirm_button")),
                 id="confirm",
                 on_click=confirm_broadcast,
                 when="can_send",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_to_compose,
                 when="can_back",
             ),
             Button(
-                Const("Cancel"),
+                Const(t("bot.common.cancel")),
                 id="cancel",
                 on_click=cancel_broadcast,
                 when="can_back",
@@ -614,18 +633,16 @@ def build_broadcast_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}The publish outcome is unknown. Do not start a new "
-                "broadcast. Check or retry this exact operation.\n"
-                "Operation key: {operation_key}"
+                template("bot.broadcast.outcome_window", "feedback", "operation_key")
             ),
             Button(
-                Const("Check publication status"),
+                Const(t("bot.broadcast.check_status_button")),
                 id="check_status",
                 on_click=reconcile_pending_broadcast,
                 when="outcome_unknown",
             ),
             Button(
-                Const("Retry same operation"),
+                Const(t("bot.broadcast.retry_same_button")),
                 id="retry_same",
                 on_click=retry_pending_broadcast,
                 when="outcome_missing",
@@ -634,24 +651,34 @@ def build_broadcast_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}{status_text}\n{result_counts}\n"
-                "{result_page}{recipient_lines}"
+                template(
+                    "bot.broadcast.results_window",
+                    "feedback",
+                    "status_text",
+                    "result_counts",
+                    "result_page",
+                    "recipient_lines",
+                )
             ),
             Row(
                 Button(
-                    Const("Previous results"),
+                    Const(t("bot.broadcast.previous_results_button")),
                     id="previous_results",
                     on_click=previous_result_page,
                     when="has_previous_results",
                 ),
                 Button(
-                    Const("Next results"),
+                    Const(t("bot.broadcast.next_results_button")),
                     id="next_results",
                     on_click=next_result_page,
                     when="has_next_results",
                 ),
             ),
-            Button(Const("Back to home"), id="home", on_click=back_to_home),
+            Button(
+                Const(t("bot.broadcast.home_button")),
+                id="home",
+                on_click=back_to_home,
+            ),
             state=BroadcastScreens.results,
         ),
         getter=broadcast_data,

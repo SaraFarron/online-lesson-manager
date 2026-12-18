@@ -18,6 +18,7 @@ from aiogram_dialog.widgets.kbd import (
 from aiogram_dialog.widgets.kbd.select import ManagedMultiselect
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t, template
 from telegram.api import BackendError, BackendUnavailable, Registration
 from telegram.invitations import create_teacher_invitation
 from telegram.shared.access import backend
@@ -46,54 +47,32 @@ class Wizard(StatesGroup):
 @dataclass(frozen=True)
 class Step:
     key: str
-    title: str
-    hint: str
+
+    @property
+    def title(self) -> str:
+        return t(f"bot.onboarding.step.{self.key}.title")
+
+    @property
+    def hint(self) -> str:
+        return t(f"bot.onboarding.step.{self.key}.hint")
 
 
 TEACHER_STEPS = (
-    Step(
-        "timezone",
-        "Timezone",
-        "Choose a timezone below, enter an IANA timezone (for example Asia/Bangkok) or confirm UTC.",
-    ),
-    Step("work_start", "Work starts", "Enter HH:MM, HH MM or HH/MM."),
-    Step("work_end", "Work ends", "Enter a same-day time later than work starts."),
-    Step("working_days", "Working days", "Select at least one weekday."),
-    Step("lesson_length", "Lesson length", "Enter a positive number of minutes."),
-    Step(
-        "between_lessons_break",
-        "Between-lesson break",
-        "Enter minutes; 0 disables the break.",
-    ),
-    Step(
-        "max_consecutive_lessons",
-        "Consecutive lessons",
-        "Enter a positive lesson count.",
-    ),
-    Step(
-        "max_lessons_per_day",
-        "Lessons per day",
-        "Must be at least the consecutive-lesson limit.",
-    ),
-    Step(
-        "notification_lessons_today",
-        "Daily digest",
-        "Enter local HH:MM, HH MM or HH/MM, or disable.",
-    ),
+    Step("timezone"),
+    Step("work_start"),
+    Step("work_end"),
+    Step("working_days"),
+    Step("lesson_length"),
+    Step("between_lessons_break"),
+    Step("max_consecutive_lessons"),
+    Step("max_lessons_per_day"),
+    Step("notification_lessons_today"),
 )
 STUDENT_STEPS = (
     TEACHER_STEPS[0],
     TEACHER_STEPS[-1],
-    Step(
-        "notification_lesson",
-        "Lesson reminder",
-        "Choose hours or minutes explicitly. Maximum 10 hours / 600 minutes.",
-    ),
-    Step(
-        "notification_homework",
-        "Homework reminder",
-        "Enter a positive number of days before the lesson, or disable.",
-    ),
+    Step("notification_lesson"),
+    Step("notification_homework"),
 )
 
 
@@ -114,11 +93,15 @@ def setting_value(key: str, value: Any) -> str:
         return digest_clock(value)
     if key == "working_days":
         return ", ".join(DAY_NAMES[day - 1] for day in value)
-    if key in {"notification_lesson", "notification_homework"}:
+    if key == "notification_lesson":
         return (
-            "off"
+            t("bot.common.off")
             if value is None
-            else f"{value} {'minutes' if key == 'notification_lesson' else 'days'}"
+            else plural("shared.duration.minutes", value)
+        )
+    if key == "notification_homework":
+        return (
+            t("bot.common.off") if value is None else plural("bot.common.days", value)
         )
     return str(value)
 
@@ -126,18 +109,31 @@ def setting_value(key: str, value: Any) -> str:
 async def wizard_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     draft = dialog_manager.dialog_data["draft"]
     step = current_step(dialog_manager)
-    value = draft.get(step.key, "UTC (requires confirmation)")
+    not_confirmed = t("bot.common.not_confirmed")
+    value = draft.get(step.key, t("bot.common.utc_unconfirmed"))
     summary = "\n".join(
-        f"{item.title}: {setting_value(item.key, draft.get(item.key, 'not confirmed'))}"
+        f"{item.title}: {setting_value(item.key, draft.get(item.key, not_confirmed))}"
         for item in steps(dialog_manager)
     )
     if draft["role"] == "STUDENT":
-        summary = f"Teacher: {draft.get('teacher_name', 'not confirmed')}\n{summary}"
+        summary = (
+            t(
+                "bot.onboarding.summary_teacher",
+                name=draft.get("teacher_name", not_confirmed),
+            )
+            + f"\n{summary}"
+        )
+    unit = draft.get("_lesson_unit")
+    unit_text = (
+        t(f"bot.common.unit_{unit}")
+        if unit in {"hours", "minutes"}
+        else t("bot.onboarding.unit_not_chosen")
+    )
     return {
         "title": step.title,
         "hint": step.hint
         + (
-            f"\nInput unit: {draft.get('_lesson_unit', 'choose a unit first')}"
+            "\n" + t("bot.onboarding.input_unit", unit=unit_text)
             if step.key == "notification_lesson"
             else ""
         ),
@@ -153,7 +149,7 @@ async def wizard_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         "edits": [
             (item.title, str(index)) for index, item in enumerate(steps(dialog_manager))
         ],
-        "teacher_name": escape(draft.get("teacher_name", "not confirmed")),
+        "teacher_name": escape(draft.get("teacher_name", not_confirmed)),
     }
 
 
@@ -222,7 +218,7 @@ async def init_wizard(_data: Any, manager: DialogManager) -> None:
         if code is not None:
             await resolve_code(manager, code)
         elif _data.get("invalid_invitation"):
-            manager.dialog_data["error"] = "Invalid invitation. Enter a teacher code."
+            manager.dialog_data["error"] = t("bot.onboarding.invalid_invitation")
 
 
 async def begin_student(
@@ -234,9 +230,7 @@ async def begin_student(
 async def resolve_code(manager: DialogManager, value: str) -> None:
     code = value.strip()
     if re.fullmatch(r"[A-Za-z0-9_-]{1,56}", code) is None:
-        manager.dialog_data["error"] = (
-            "Invalid teacher code. Use the code from your teacher."
-        )
+        manager.dialog_data["error"] = t("bot.onboarding.invalid_code")
         await manager.switch_to(Wizard.code, show_mode=ShowMode.EDIT)
         return
     try:
@@ -247,7 +241,7 @@ async def resolve_code(manager: DialogManager, value: str) -> None:
         return
     manager.dialog_data["draft"].update(
         teacher_code=code,
-        teacher_name=teacher.full_name or "Teacher",
+        teacher_name=teacher.full_name or t("bot.onboarding.teacher_fallback"),
     )
     manager.dialog_data["error"] = ""
     await manager.switch_to(Wizard.teacher, show_mode=ShowMode.EDIT)
@@ -295,7 +289,7 @@ def parse_setting(step: Step, value: str, draft: dict[str, Any]) -> str | int:
     if step.key == "notification_lesson":
         unit = draft.get("_lesson_unit")
         if unit not in {"hours", "minutes"}:
-            raise ValueError("Choose hours or minutes before entering a value.")
+            raise ValueError(t("bot.common.choose_unit"))
         result = parse_integer(value, maximum=10 if unit == "hours" else 600)
         return result * 60 if unit == "hours" else result
     if step.key == "notification_homework":
@@ -303,13 +297,13 @@ def parse_setting(step: Step, value: str, draft: dict[str, Any]) -> str | int:
     if step.key in {"work_start", "work_end", "notification_lessons_today"}:
         clock = parse_clock(value)
         if step.key == "work_end" and clock <= draft["work_start"]:
-            raise ValueError("Work end must be later than work start.")
+            raise ValueError(t("bot.common.work_end_after_start"))
         if (
             step.key == "work_start"
             and draft.get("_review_edit")
             and clock >= draft["work_end"]
         ):
-            raise ValueError("Work start must be earlier than work end.")
+            raise ValueError(t("bot.common.work_start_before_end"))
         if step.key == "notification_lessons_today":
             hour, minute = map(int, clock.split(":"))
             return hour * 60 + minute
@@ -318,15 +312,13 @@ def parse_setting(step: Step, value: str, draft: dict[str, Any]) -> str | int:
         value, minimum=0 if step.key == "between_lessons_break" else 1
     )
     if step.key == "max_lessons_per_day" and result < draft["max_consecutive_lessons"]:
-        raise ValueError("Daily limit must be at least the consecutive-lesson limit.")
+        raise ValueError(t("bot.onboarding.daily_limit_below_consecutive"))
     if (
         step.key == "max_consecutive_lessons"
         and draft.get("_review_edit")
         and result > draft["max_lessons_per_day"]
     ):
-        raise ValueError(
-            "Consecutive limit cannot exceed the daily limit. Edit daily limit first."
-        )
+        raise ValueError(t("bot.onboarding.consecutive_exceeds_daily"))
     return result
 
 
@@ -395,7 +387,7 @@ async def choose_days(
         raise TypeError("Working-days widget missing")
     selected = sorted(int(value) for value in widget.get_checked())
     if not selected:
-        manager.dialog_data["error"] = "Select at least one working day."
+        manager.dialog_data["error"] = t("bot.common.select_working_day")
         return
     manager.dialog_data["draft"]["working_days"] = selected
     await advance(manager)
@@ -475,28 +467,40 @@ async def submit(
 def build_wizard() -> Dialog:
     def navigation() -> Row:
         return Row(
-            Button(Const("Back"), id="back", on_click=go_back),
-            Button(Const("Cancel"), id="cancel", on_click=cancel),
+            Button(Const(t("bot.common.back")), id="back", on_click=go_back),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=cancel),
         )
 
     return Dialog(
         Window(
-            Format("{feedback}Enter your teacher's invitation code."),
+            Format(template("bot.onboarding.code_prompt", "feedback")),
             TextInput("teacher_code", on_success=code_input),
-            Button(Const("Cancel"), id="cancel", on_click=cancel),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=cancel),
             state=Wizard.code,
         ),
         Window(
-            Format("{feedback}Register as a student of {teacher_name}?"),
-            Button(
-                Const("Confirm teacher"), id="confirm_teacher", on_click=confirm_teacher
+            Format(
+                template("bot.onboarding.confirm_teacher", "feedback", "teacher_name")
             ),
-            Button(Const("Change code"), id="change_code", on_click=change_teacher),
-            Button(Const("Cancel"), id="cancel", on_click=cancel),
+            Button(
+                Const(t("bot.onboarding.confirm_teacher_button")),
+                id="confirm_teacher",
+                on_click=confirm_teacher,
+            ),
+            Button(
+                Const(t("bot.onboarding.change_code_button")),
+                id="change_code",
+                on_click=change_teacher,
+            ),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=cancel),
             state=Wizard.teacher,
         ),
         Window(
-            Format("{feedback}{title}\n{hint}\nCurrent/default: {value}"),
+            Format(
+                template(
+                    "bot.onboarding.input_window", "feedback", "title", "hint", "value"
+                )
+            ),
             TextInput("value", on_success=value_input),
             Group(
                 Select(
@@ -509,15 +513,22 @@ def build_wizard() -> Dialog:
                 width=2,
                 when="is_timezone",
             ),
-            Button(Const("Use current/default"), id="default", on_click=use_default),
             Button(
-                Const("Disable"), id="disable", on_click=disable, when="can_disable"
+                Const(t("bot.onboarding.use_default_button")),
+                id="default",
+                on_click=use_default,
+            ),
+            Button(
+                Const(t("bot.common.disable")),
+                id="disable",
+                on_click=disable,
+                when="can_disable",
             ),
             navigation(),
             state=Wizard.input,
         ),
         Window(
-            Format("{feedback}Working days"),
+            Format(template("bot.onboarding.working_days_window", "feedback")),
             Column(
                 Multiselect(
                     Format("✓ {item[0]}"),
@@ -528,34 +539,37 @@ def build_wizard() -> Dialog:
                     type_factory=int,
                 ),
             ),
-            Button(Const("Next"), id="next", on_click=choose_days),
+            Button(Const(t("bot.common.next")), id="next", on_click=choose_days),
             navigation(),
             state=Wizard.days,
         ),
         Window(
             Format(
-                "{feedback}Lesson reminder\nCurrent/default: {value}\n"
-                "Choose an input unit or confirm the displayed minute value."
+                template("bot.onboarding.reminder_unit_window", "feedback", "value")
             ),
             Row(
-                Button(Const("Minutes"), id="minutes", on_click=select_unit),
-                Button(Const("Hours"), id="hours", on_click=select_unit),
+                Button(
+                    Const(t("bot.common.minutes_button")),
+                    id="minutes",
+                    on_click=select_unit,
+                ),
+                Button(
+                    Const(t("bot.common.hours_button")),
+                    id="hours",
+                    on_click=select_unit,
+                ),
             ),
             Button(
-                Const("Use current minutes/off"),
+                Const(t("bot.onboarding.use_default_reminder_button")),
                 id="default_reminder",
                 on_click=default_reminder,
             ),
-            Button(Const("Disable"), id="disable", on_click=disable),
+            Button(Const(t("bot.common.disable")), id="disable", on_click=disable),
             navigation(),
             state=Wizard.reminder_unit,
         ),
         Window(
-            Format(
-                "{feedback}Review\n{summary}\nSelect a setting to edit.\n"
-                "Preferences are saved only. Notifications and schedule "
-                "enforcement are not active."
-            ),
+            Format(template("bot.onboarding.review_window", "feedback", "summary")),
             Column(
                 Select(
                     Format("{item[0]}"),
@@ -565,7 +579,11 @@ def build_wizard() -> Dialog:
                     on_click=edit_setting,
                 ),
             ),
-            Button(Const("Register"), id="submit", on_click=submit),
+            Button(
+                Const(t("bot.onboarding.register_button")),
+                id="submit",
+                on_click=submit,
+            ),
             navigation(),
             state=Wizard.review,
         ),

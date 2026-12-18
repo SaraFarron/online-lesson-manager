@@ -8,6 +8,7 @@ from aiogram_dialog.widgets.input import ManagedTextInput, TextInput
 from aiogram_dialog.widgets.kbd import Button, Group, Row, Select, SwitchTo
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t, template
 from telegram.api import SessionView
 from telegram.dialogs.breaks import open_break_management
 from telegram.dialogs.broadcast import open_teacher_broadcast
@@ -51,49 +52,73 @@ async def screen_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         warnings.append(warning)
     if view is not None:
         account = view.account
+        role_label = {
+            "TEACHER": t("bot.common.role_teacher"),
+            "STUDENT": t("bot.common.role_student"),
+        }.get(account.role, account.role)
         lines = [
-            f"{account.role}: {account.full_name or 'Registered account'}",
-            f"Timezone: {account.timezone}",
-            f"Daily digest (local): {digest_clock(account.notification_lessons_today)}",
+            f"{role_label}: {account.full_name or t('bot.home.registered_account')}",
+            t("bot.home.timezone_line", timezone=account.timezone),
+            t(
+                "bot.home.digest_line",
+                digest=digest_clock(account.notification_lessons_today),
+            ),
         ]
         if dialog_manager.dialog_data.get("homework_notice"):
             lines += ["", str(dialog_manager.dialog_data["homework_notice"])]
         if dialog_manager.dialog_data.get("existing_invitation"):
-            lines += [
-                "",
-                "Already registered. This invitation did not change your role or teacher.",
-            ]
+            lines += ["", t("bot.home.already_registered")]
         if view.teacher is not None:
             profile = view.teacher
             lines += [
-                f"Teacher code: {profile.code}",
-                f"Work hours: {profile.work_start}–{profile.work_end}",
-                f"Workdays: {format_working_days(profile.working_days)}",
-                f"Lesson/break minutes: {profile.lesson_length}/{profile.between_lessons_break}",
-                f"Consecutive/daily limits: {profile.max_consecutive_lessons}/{profile.max_lessons_per_day}",
+                t("bot.home.teacher_code", code=profile.code),
+                t(
+                    "bot.home.work_hours",
+                    start=profile.work_start,
+                    end=profile.work_end,
+                ),
+                t(
+                    "bot.home.workdays",
+                    days=format_working_days(profile.working_days),
+                ),
+                t(
+                    "bot.home.lesson_break_minutes",
+                    lesson=profile.lesson_length,
+                    break_minutes=profile.between_lessons_break,
+                ),
+                t(
+                    "bot.home.limits",
+                    consecutive=profile.max_consecutive_lessons,
+                    daily=profile.max_lessons_per_day,
+                ),
             ]
         elif account.role == "TEACHER":
-            warnings.append("Teacher profile unavailable.")
+            warnings.append(t("bot.home.teacher_profile_unavailable"))
         if view.student is not None:
             lesson = (
-                "off"
+                t("bot.common.off")
                 if view.student.notification_lesson is None
-                else f"{view.student.notification_lesson} minutes"
+                else plural("shared.duration.minutes", view.student.notification_lesson)
             )
             homework = (
-                "off"
+                t("bot.common.off")
                 if view.student.notification_homework is None
-                else f"{view.student.notification_homework} days"
+                else plural("bot.common.days", view.student.notification_homework)
             )
-            lines += [f"Lesson reminder: {lesson}", f"Homework reminder: {homework}"]
+            lines += [
+                t("bot.home.lesson_reminder_line", value=lesson),
+                t("bot.home.homework_reminder_line", value=homework),
+            ]
         elif account.role == "STUDENT":
-            warnings.append("Student profile unavailable.")
+            warnings.append(t("bot.home.student_profile_unavailable"))
         invitation = dialog_manager.dialog_data.get("invitation", "")
         if invitation:
-            lines += ["", f"Student invitation: {invitation}"]
+            lines += ["", t("bot.home.student_invitation", invitation=invitation)]
         home = "\n".join(lines)
     return {
-        "timezone": escape(dialog_manager.dialog_data.get("timezone", "not confirmed")),
+        "timezone": escape(
+            dialog_manager.dialog_data.get("timezone", t("bot.common.not_confirmed"))
+        ),
         "timezone_presets": timezone_preset_items(),
         "feedback": feedback_block(
             error=str(dialog_manager.dialog_data.get("error", "")),
@@ -177,27 +202,37 @@ async def wizard_result(_start_data: Any, result: Any, manager: DialogManager) -
 def build_dialog() -> Dialog:
     return Dialog(
         Window(
-            Const(
-                "Online Lesson Manager\nRegistration settings are saved in the backend."
+            Const(t("bot.home.welcome")),
+            Button(
+                Const(t("bot.home.register_teacher_button")),
+                id="teacher",
+                on_click=begin_teacher,
             ),
-            Button(Const("Register as teacher"), id="teacher", on_click=begin_teacher),
-            Button(Const("Register as student"), id="student", on_click=begin_student),
+            Button(
+                Const(t("bot.home.register_student_button")),
+                id="student",
+                on_click=begin_student,
+            ),
             SwitchTo(
-                Const("Continue"), id="continue", state=Screens.details, when="proof"
+                Const(t("bot.home.continue_button")),
+                id="continue",
+                state=Screens.details,
+                when="proof",
             ),
             state=Screens.welcome,
         ),
         Window(
-            Format("Timezone: {timezone}\nConfirm your timezone before registration."),
-            SwitchTo(Const("Timezone"), id="timezone", state=Screens.timezone),
-            SwitchTo(Const("Back"), id="back", state=Screens.welcome),
+            Format(template("bot.home.details", "timezone")),
+            SwitchTo(
+                Const(t("bot.home.timezone_button")),
+                id="timezone",
+                state=Screens.timezone,
+            ),
+            SwitchTo(Const(t("bot.common.back")), id="back", state=Screens.welcome),
             state=Screens.details,
         ),
         Window(
-            Format(
-                "{feedback}Choose a timezone below or enter an IANA timezone, "
-                "for example Asia/Bangkok."
-            ),
+            Format(template("bot.home.timezone_window", "feedback")),
             TextInput(
                 "timezone_input",
                 type_factory=parse_timezone,
@@ -214,69 +249,69 @@ def build_dialog() -> Dialog:
                 ),
                 width=2,
             ),
-            Button(Const("Use UTC"), id="utc", on_click=confirm_utc),
-            SwitchTo(Const("Back"), id="back", state=Screens.details),
+            Button(Const(t("bot.home.use_utc_button")), id="utc", on_click=confirm_utc),
+            SwitchTo(Const(t("bot.common.back")), id="back", state=Screens.details),
             state=Screens.timezone,
         ),
         Window(
             Format("{feedback}{home}"),
             Button(
-                Const("Add lesson"),
+                Const(t("bot.home.add_lesson_button")),
                 id="add_lesson",
                 on_click=open_lesson_creation,
                 when="can_book_lessons",
             ),
             Button(
-                Const("Manage events"),
+                Const(t("bot.home.manage_events_button")),
                 id="manage_events",
                 on_click=open_event_management,
                 when="can_manage_events",
             ),
             Button(
-                Const("Homework"),
+                Const(t("bot.home.teacher_homework_button")),
                 id="homework",
                 on_click=open_homework_creation,
                 when="can_manage_homework",
             ),
             Button(
-                Const("Manage homework"),
+                Const(t("bot.home.manage_homework_button")),
                 id="manage_homework",
                 on_click=open_teacher_homework_management,
                 when="can_manage_homework",
             ),
             Button(
-                Const("Students"),
+                Const(t("bot.home.students_button")),
                 id="student_profiles",
                 on_click=open_teacher_student_profiles,
                 when="can_view_student_profiles",
             ),
             Button(
-                Const("Broadcast"),
+                Const(t("bot.home.broadcast_button")),
                 id="broadcast",
                 on_click=open_teacher_broadcast,
                 when="can_broadcast",
             ),
             Button(
-                Const("Homework"),
+                Const(t("bot.home.student_homework_button")),
                 id="student_homework",
                 on_click=open_student_homework,
                 when="can_view_homework",
             ),
             Button(
-                Const("Breaks"),
+                Const(t("bot.home.breaks_button")),
                 id="manage_breaks",
                 on_click=open_break_management,
                 when="can_manage_breaks",
             ),
             Row(
                 Button(
-                    Const("Today"),
+                    Const(t("bot.home.today_button")),
                     id="schedule_today",
                     on_click=open_today,
                     when="can_view_schedule",
                 ),
                 Button(
-                    Const("This week"),
+                    Const(t("bot.home.week_button")),
                     id="schedule_week",
                     on_click=open_week,
                     when="can_view_schedule",
@@ -285,18 +320,23 @@ def build_dialog() -> Dialog:
             state=Screens.home,
         ),
         Window(
-            Format(
-                "{feedback}Only previously cached schedules are available here. "
-                "Send /start when the backend is reachable to restore account actions."
-            ),
+            Format(template("bot.home.offline_window", "feedback")),
             Row(
-                Button(Const("Today"), id="offline_today", on_click=open_today),
-                Button(Const("This week"), id="offline_week", on_click=open_week),
+                Button(
+                    Const(t("bot.home.today_button")),
+                    id="offline_today",
+                    on_click=open_today,
+                ),
+                Button(
+                    Const(t("bot.home.week_button")),
+                    id="offline_week",
+                    on_click=open_week,
+                ),
             ),
             state=Screens.offline_schedule,
         ),
         Window(
-            Format("{feedback}Send /start to retry. No offline account is created."),
+            Format(template("bot.home.unavailable_window", "feedback")),
             state=Screens.unavailable,
         ),
         getter=screen_data,

@@ -33,6 +33,15 @@ def plural(key: str, count: int, /, **params: object) -> str:
     return _select_form(message, count).format(count=count, **params)
 
 
+def template(key: str, /, *names: str) -> str:
+    """Return ``key`` with ``{name}`` placeholders left intact for later formatting.
+
+    Used where a runtime formatter (for example aiogram-dialog ``Format``) fills
+    the placeholders after the catalog text has been chosen.
+    """
+    return t(key, **{name: "{" + name + "}" for name in names})
+
+
 def _select_form(forms: PluralForms, count: int) -> str:
     last_two = abs(count) % 100
     last = abs(count) % 10
