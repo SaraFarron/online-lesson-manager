@@ -115,11 +115,12 @@ def test_week_includes_all_empty_days_and_snapshot_context() -> None:
     assert len(pages) == 1
     plain = _visible_text(pages[0])
     assert "This week's schedule" not in plain
-    assert plain.startswith("Mon, Oct 19")
+    assert plain.startswith("Пн, 19 окт.")
     assert "Updated" not in plain
     assert plain.count("No events") == 7
+    weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     assert all(
-        f"{datetime(2026, 10, day):%a}" + f", Oct {day}" in plain
+        f"{weekdays[datetime(2026, 10, day).weekday()]}, {day} окт." in plain
         for day in range(19, 26)
     )
     assert plain.endswith("Timezone: UTC")
@@ -166,9 +167,9 @@ def test_cached_schedule_shows_local_snapshot_context_without_live_now() -> None
 
     for text in (teacher_text, student_text):
         assert "OFFLINE — cached schedule" in text
-        assert "Schedule for Mon, Oct 19" in text
+        assert "Schedule for Пн, 19 окт." in text
         assert (
-            "Snapshot as of Mon, Oct 19 at 12:00 "
+            "Snapshot as of Пн, 19 окт. at 12:00 "
             "(America/Los_Angeles); event statuses apply as of this time"
         ) in text
         assert "Today's schedule" not in text
@@ -405,7 +406,7 @@ def test_current_empty_day_omits_now_and_timezone_footer() -> None:
 
     assert "No events" in text
     assert "Today's schedule" not in text
-    assert "Mon, Oct 19" in text
+    assert "Пн, 19 окт." in text
     assert "NOW" not in text
     assert "Timezone:" not in text
 
@@ -476,9 +477,9 @@ def test_cross_midnight_item_is_rendered_on_start_date_with_full_interval() -> N
         "\n".join(format_schedule_pages(response, "STUDENT", source="cached"))
     )
 
-    assert "Mon, Oct 19 23:30–Tue, Oct 20 1:30" in text
-    assert text.count("Mon, Oct 19 23:30–Tue, Oct 20 1:30") == 1
-    assert "Mon, Oct 19 23:30–Tue, Oct 20 1:30" in cached_text
+    assert "Пн, 19 окт. 23:30–Вт, 20 окт. 1:30" in text
+    assert text.count("Пн, 19 окт. 23:30–Вт, 20 окт. 1:30") == 1
+    assert "Пн, 19 окт. 23:30–Вт, 20 окт. 1:30" in cached_text
     assert "NOW" not in cached_text
 
 
@@ -502,7 +503,7 @@ def test_cross_midnight_interval_includes_year_at_year_boundary() -> None:
 
     text = _visible_text(format_schedule_pages(response, "STUDENT")[0])
 
-    assert "Thu, Dec 31 23:00–Fri, Jan 1 (2027) 1:00" in text
+    assert "Чт, 31 дек. 23:00–Пт, 1 янв. (2027) 1:00" in text
 
 
 def test_oversized_week_paginates_complete_rows_with_safe_labels_and_budget() -> None:
@@ -600,7 +601,7 @@ def test_footer_has_blank_line_and_updated_follows_timezone_only_when_stale() ->
 
     assert fresh.endswith("\n\nTimezone: UTC")
     assert "Updated" not in fresh
-    assert stale.endswith("\n\nTimezone: UTC\nUpdated Mon, Oct 19 at 12:00")
+    assert stale.endswith("\n\nTimezone: UTC\nUpdated Пн, 19 окт. at 12:00")
     assert not stale.startswith("\n")
     assert "schedule" not in stale.lower()
 
@@ -617,7 +618,7 @@ def test_empty_day_shows_updated_last_without_timezone_when_stale() -> None:
         )[0]
     )
 
-    assert text.endswith("No events\n\nUpdated Mon, Oct 19 at 12:00")
+    assert text.endswith("No events\n\nUpdated Пн, 19 окт. at 12:00")
     assert "Timezone:" not in text
 
 
@@ -633,7 +634,7 @@ def test_cached_pages_keep_their_header_and_never_show_updated() -> None:
         )[0]
     )
 
-    assert text.startswith("OFFLINE — cached schedule\nSchedule for Mon, Oct 19")
+    assert text.startswith("OFFLINE — cached schedule\nSchedule for Пн, 19 окт.")
     assert "Updated" not in text
     assert text.endswith("\nTimezone: UTC")
 
@@ -665,6 +666,6 @@ def test_pagination_budget_holds_with_two_line_footer_and_emoji_markers(
     assert all(_utf16_length(page) <= MAX_MESSAGE_UTF16_UNITS for page in visible)
     assert all("Timezone: UTC" in page for page in visible)
     assert all(
-        page.endswith("Updated Mon, Oct 19 at 12:00") == stale for page in visible
+        page.endswith("Updated Пн, 19 окт. at 12:00") == stale for page in visible
     )
     assert sum(page.count("Lesson —") for page in visible) == 200

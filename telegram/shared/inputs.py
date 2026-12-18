@@ -4,24 +4,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from i18n import t
 from telegram.api import LocalIntervalResolution
 
-_MONTH_NAMES = (
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
-_SHORT_MONTH_NAMES = tuple(month[:3] for month in _MONTH_NAMES)
-DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# Monday-first, indexed by ``date.weekday()``; the ISO number is index + 1.
+DAY_NAMES = tuple(t(f"date.weekday_short.{day}") for day in range(1, 8))
 _DATE_PATTERNS = (
     re.compile(
         r"(?P<day>[0-9]{1,2})\s+(?P<month>[0-9]{1,2})(?:\s+(?P<year>[0-9]{4}))?"
@@ -134,6 +121,10 @@ def format_schedule_date_confirmation(
     return f"Date: {human_date}"
 
 
+def _month_name(month: int, *, short: bool) -> str:
+    return t(f"date.month_short.{month}" if short else f"date.month.{month}")
+
+
 def format_human_date(
     value: date,
     *,
@@ -142,17 +133,30 @@ def format_human_date(
     weekday: bool = False,
 ) -> str:
     year = f" ({value.year})" if value.year != reference_date.year else ""
-    names = _SHORT_MONTH_NAMES if short_month else _MONTH_NAMES
-    prefix = f"{DAY_NAMES[value.weekday()]}, " if weekday else ""
-    return f"{prefix}{names[value.month - 1]} {value.day}{year}"
+    month = _month_name(value.month, short=short_month)
+    if weekday:
+        text = t(
+            "date.weekday_day_month",
+            weekday=DAY_NAMES[value.weekday()],
+            day=value.day,
+            month=month,
+        )
+    else:
+        text = t("date.day_month", day=value.day, month=month)
+    return f"{text}{year}"
 
 
 def format_human_datetime(
     value: datetime, *, reference_date: date, short_month: bool = False
 ) -> str:
     year = f" ({value.year})" if value.year != reference_date.year else ""
-    names = _SHORT_MONTH_NAMES if short_month else _MONTH_NAMES
-    return f"{names[value.month - 1]} {value.day} at {format_human_time(value)}{year}"
+    text = t(
+        "date.day_month_time",
+        day=value.day,
+        month=_month_name(value.month, short=short_month),
+        time=format_human_time(value),
+    )
+    return f"{text}{year}"
 
 
 def format_human_time(value: datetime) -> str:
@@ -165,7 +169,11 @@ def format_weekday_times_in_timezone(
     """Return ``Mon 10:00`` or ``Mon 10:00 - 10:30`` in the viewer's timezone."""
     zone = ZoneInfo(timezone)
     local_start = start.astimezone(zone)
-    text = f"{DAY_NAMES[local_start.weekday()]} {format_human_time(local_start)}"
+    text = t(
+        "date.weekday_time",
+        weekday=DAY_NAMES[local_start.weekday()],
+        time=format_human_time(local_start),
+    )
     if end is None:
         return text
     local_end = end.astimezone(zone)
@@ -179,10 +187,13 @@ def format_weekday_times_in_timezone(
 
 def format_compact_schedule_date(value: date, *, reference_date: date) -> str:
     year = f" ({value.year})" if value.year != reference_date.year else ""
-    return (
-        f"{DAY_NAMES[value.weekday()]}, "
-        f"{_SHORT_MONTH_NAMES[value.month - 1]} {value.day}{year}"
+    text = t(
+        "date.weekday_day_month",
+        weekday=DAY_NAMES[value.weekday()],
+        day=value.day,
+        month=_month_name(value.month, short=True),
     )
+    return f"{text}{year}"
 
 
 def format_local_interval(

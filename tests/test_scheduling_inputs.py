@@ -30,13 +30,13 @@ from telegram.shared.inputs import (
 @pytest.mark.parametrize(
     ("days", "expected"),
     [
-        ([5], "Fri"),
-        ([1, 2], "Mon, Tue"),
-        ([2, 3, 4, 5, 6, 7], "Tue - Sun"),
-        ([1, 2, 3, 5, 6, 7], "Mon - Wed, Fri - Sun"),
-        ([1, 2, 3, 6, 7], "Mon - Wed, Sat, Sun"),
-        ([1, 2, 3, 4, 5, 6, 7], "Mon - Sun"),
-        ([7, 3, 1, 6, 2], "Mon - Wed, Sat, Sun"),
+        ([5], "Пт"),
+        ([1, 2], "Пн, Вт"),
+        ([2, 3, 4, 5, 6, 7], "Вт - Вс"),
+        ([1, 2, 3, 5, 6, 7], "Пн - Ср, Пт - Вс"),
+        ([1, 2, 3, 6, 7], "Пн - Ср, Сб, Вс"),
+        ([1, 2, 3, 4, 5, 6, 7], "Пн - Вс"),
+        ([7, 3, 1, 6, 2], "Пн - Ср, Сб, Вс"),
     ],
 )
 def test_working_days_are_grouped_in_iso_order(days: list[int], expected: str) -> None:
@@ -90,11 +90,11 @@ def test_schedule_date_infers_next_year_and_requires_confirmation() -> None:
     assert parsed.requires_confirmation
     assert (
         format_schedule_date_confirmation(parsed)
-        == "January 2 (2036) is in the next year. Confirm this date or go back."
+        == "2 января (2036) is in the next year. Confirm this date or go back."
     )
     assert (
         format_schedule_date_confirmation(parsed, weekday=True)
-        == "Wed, January 2 (2036) is in the next year. Confirm this date or go back."
+        == "Ср, 2 января (2036) is in the next year. Confirm this date or go back."
     )
 
 
@@ -161,11 +161,11 @@ def test_human_datetime_helpers_keep_dates_compact_and_years_unambiguous() -> No
 
     assert (
         format_human_datetime(datetime(2026, 11, 5, 9), reference_date=reference_date)
-        == "November 5 at 9:00"
+        == "5 ноября в 9:00"
     )
     assert (
         format_human_datetime(datetime(2027, 11, 5, 9), reference_date=reference_date)
-        == "November 5 at 9:00 (2027)"
+        == "5 ноября в 9:00 (2027)"
     )
     assert (
         format_local_interval(
@@ -173,7 +173,7 @@ def test_human_datetime_helpers_keep_dates_compact_and_years_unambiguous() -> No
             datetime(2026, 11, 5, 16),
             reference_date=reference_date,
         )
-        == "November 5 15:00 - 16:00"
+        == "5 ноября 15:00 - 16:00"
     )
     assert (
         format_local_interval(
@@ -181,15 +181,15 @@ def test_human_datetime_helpers_keep_dates_compact_and_years_unambiguous() -> No
             datetime(2027, 1, 1, 0, 30),
             reference_date=reference_date,
         )
-        == "December 31 23:30 - January 1 (2027) 0:30"
+        == "31 декабря 23:30 - 1 января (2027) 0:30"
     )
     assert (
         format_compact_schedule_date(date(2026, 11, 5), reference_date=reference_date)
-        == "Thu, Nov 5"
+        == "Чт, 5 нояб."
     )
     assert (
         format_compact_schedule_date(date(2027, 11, 5), reference_date=reference_date)
-        == "Fri, Nov 5 (2027)"
+        == "Пт, 5 нояб. (2027)"
     )
 
 
@@ -202,13 +202,13 @@ def test_timezone_formatters_use_viewer_local_dates_and_clocks() -> None:
         format_human_datetime_in_timezone(
             start, "America/New_York", reference_date=reference_date
         )
-        == "November 5 at 15:00"
+        == "5 ноября в 15:00"
     )
     assert (
         format_local_interval_in_timezone(
             start, end, "Europe/London", reference_date=reference_date
         )
-        == "November 5 20:00 - 21:00"
+        == "5 ноября 20:00 - 21:00"
     )
 
 
@@ -248,10 +248,10 @@ def test_local_interval_review_uses_viewer_timezone_and_labels_dst_fold() -> Non
     )
 
     assert (
-        new_york == "November 3 1:30 (first occurrence) - "
+        new_york == "3 ноября 1:30 (first occurrence) - "
         "1:30 (second occurrence)\nTimezone: America/New_York"
     )
-    assert "November 3 5:30 - 6:30" in london
+    assert "3 ноября 5:30 - 6:30" in london
     assert "UTC" not in new_york
     assert "2024-11-03" not in new_york
 
@@ -335,7 +335,7 @@ async def test_backend_local_resolution_handles_dst_and_viewer_timezone(
     assert student_local.start.utc != gap.start.utc
 
     review = format_local_interval_review(gap, reference_date=date(2024, 1, 1))
-    assert review == "March 10 3:30 - 4:00\nTimezone: America/New_York"
+    assert review == "10 марта 3:30 - 4:00\nTimezone: America/New_York"
     assert "UTC" not in review
     assert "2024-03-10" not in review
 
@@ -343,7 +343,7 @@ async def test_backend_local_resolution_handles_dst_and_viewer_timezone(
         fold, reference_date=date(2024, 1, 1), duration_minutes=60
     )
     assert lesson_review == (
-        "November 3 1:30 (first occurrence) - "
+        "3 ноября 1:30 (first occurrence) - "
         "1:30 (second occurrence)\nTimezone: America/New_York"
     )
     assert "UTC" not in lesson_review
@@ -386,20 +386,20 @@ def test_short_month_is_opt_in_for_dates_and_intervals() -> None:
     reference_date = date(2026, 10, 1)
     start = datetime(2026, 10, 5, 9)
     end = datetime(2026, 10, 6, 10)
-    assert format_human_date(start.date(), reference_date=reference_date) == "October 5"
+    assert format_human_date(start.date(), reference_date=reference_date) == "5 октября"
     assert (
         format_human_date(start.date(), reference_date=reference_date, short_month=True)
-        == "Oct 5"
+        == "5 окт."
     )
     assert (
         format_local_interval(start, end, reference_date=reference_date)
-        == "October 5 9:00 - October 6 10:00"
+        == "5 октября 9:00 - 6 октября 10:00"
     )
     assert (
         format_local_interval(
             start, end, reference_date=reference_date, short_month=True
         )
-        == "Oct 5 9:00 - Oct 6 10:00"
+        == "5 окт. 9:00 - 6 окт. 10:00"
     )
 
 
@@ -411,11 +411,11 @@ def test_weekday_is_opt_in_for_dates_and_intervals() -> None:
     end = datetime(2026, 10, 6, 10)
     assert (
         format_human_date(start.date(), reference_date=reference_date, weekday=True)
-        == "Mon, October 5"
+        == "Пн, 5 октября"
     )
     assert (
         format_local_interval(start, end, reference_date=reference_date, weekday=True)
-        == "Mon, October 5 9:00 - Tue, October 6 10:00"
+        == "Пн, 5 октября 9:00 - Вт, 6 октября 10:00"
     )
 
 

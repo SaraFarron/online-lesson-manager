@@ -90,7 +90,7 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         await driver.text("08:30")
         assert "later than work start" in driver.session.last_message.text
         await driver.text("18/45")
-        await driver.click("Sat")
+        await driver.click("Сб")
         await driver.click("Next")
         await driver.text("0")
         assert "between 1" in driver.session.last_message.text
@@ -263,7 +263,7 @@ async def test_returning_teacher_gets_refreshed_short_invitation(
 
         await driver.text("/start")
         assert "Teacher code: t_NEW123" in driver.session.last_message.text
-        assert "Workdays: Mon - Fri" in driver.session.last_message.text
+        assert "Workdays: Пн - Пт" in driver.session.last_message.text
         assert "ISO weekdays" not in driver.session.last_message.text
         assert "Preferences saved." not in driver.session.last_message.text
         invitation = driver.session.last_message.text.split("Student invitation: ")[1]

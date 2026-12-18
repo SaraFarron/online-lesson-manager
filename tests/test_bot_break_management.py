@@ -702,7 +702,7 @@ async def test_confirmed_weekly_break_deletes_exact_lessons_and_cancels_occurren
         assert "Auto break: 5 minutes" in preview_text
         assert "Automatic break reservation" not in preview_text
         assert "Affected lessons" not in preview_text
-        assert "Nov 5" in preview_text
+        assert "5 нояб." in preview_text
         assert "November" not in preview_text
         assert "\n\nConfirming permanently deletes" in preview_text
         assert "(UTC" not in preview_text
@@ -1009,7 +1009,7 @@ async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
 
         await _open_break_list(driver, weekly=True)
         await driver.click(
-            next(label for label in _labels(driver) if label.startswith("Weekly · Tue"))
+            next(label for label in _labels(driver) if label.startswith("Weekly · Вт"))
         )
         await driver.click("Delete break")
         exists = await db_session.execute(
@@ -1572,16 +1572,16 @@ async def test_break_list_is_one_column_sorted_with_short_labels_and_add_choice(
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert rows == [
             ["Add break"],
-            ["Weekly · Mon 9:00 - 9:15"],
-            ["One-time · Oct 20 (2030) 9:00 - 9:30"],
-            ["One-time · Oct 26 (2030) 9:00 - 9:30"],
+            ["Weekly · Пн 9:00 - 9:15"],
+            ["One-time · 20 окт. (2030) 9:00 - 9:30"],
+            ["One-time · 26 окт. (2030) 9:00 - 9:30"],
             ["Back to home"],
         ]
 
         await driver.click("Add break")
         assert _button_labels(driver) == ["One-time break", "Recurring break", "Back"]
         await driver.click("Back")
-        await driver.click("Weekly · Mon 9:00 - 9:15")
+        await driver.click("Weekly · Пн 9:00 - 9:15")
         assert "Edit break" in _button_labels(driver)
         assert "Delete break" in _button_labels(driver)
     finally:
@@ -1882,7 +1882,7 @@ async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
     )
     try:
         await _open_break_list(driver)
-        await driver.click("One-time · Nov 4 (2030) 10:00 - 10:30")
+        await driver.click("One-time · 4 нояб. (2030) 10:00 - 10:30")
         await driver.click("Edit break")
         await driver.click("Change start")
         assert "10:00" in _times(driver)
@@ -1906,7 +1906,7 @@ async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
 
         before = len([r for r in requests if "available-start-times" in r.url.path])
         await _open_break_list(driver, weekly=True)
-        legacy_label = next(label for label in _labels(driver) if "Nov 5" in label)
+        legacy_label = next(label for label in _labels(driver) if "5 нояб." in label)
         await driver.click(legacy_label)
         await driver.click("Edit break")
         await driver.click("Change start")

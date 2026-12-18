@@ -102,11 +102,11 @@ async def test_invalid_weekdays_late_workday_and_failed_submit_preserve_draft(
             await driver.click("Use current/default")
             await driver.text("19:00")
             await driver.text("22 00")
-            for day in ["✓ Mon", "✓ Tue", "✓ Wed", "✓ Thu", "✓ Fri"]:
+            for day in ["✓ Пн", "✓ Вт", "✓ Ср", "✓ Чт", "✓ Пт"]:
                 await driver.click(day)
             await driver.click("Next")
             assert "Select at least one" in driver.session.last_message.text
-            await driver.click("Sat")
+            await driver.click("Сб")
             await driver.click("Next")
             for _ in range(5):
                 await driver.click("Use current/default")

@@ -287,8 +287,8 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
         )
         await driver.text("06/11/2030")
         review = driver.session.last_message.text
-        assert "First vacation date: Nov 4" in review
-        assert "Last vacation date: Nov 6" in review
+        assert "First vacation date: 4 нояб. (2030)" in review
+        assert "Last vacation date: 6 нояб. (2030)" in review
         assert "Timezone: Asia/Bangkok" in review
         for removed in (
             "Starts:",
@@ -303,23 +303,23 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
         await driver.click("Change assignee")
         await driver.click("Alice Learner")
         assert "Review vacation for Alice Learner" in driver.session.last_message.text
-        assert "First vacation date: Nov 4" in driver.session.last_message.text
-        assert "Last vacation date: Nov 6" in driver.session.last_message.text
+        assert "First vacation date: 4 нояб. (2030)" in driver.session.last_message.text
+        assert "Last vacation date: 6 нояб. (2030)" in driver.session.last_message.text
         await driver.click("Change assignee")
         await driver.click("Back")
         assert "Review vacation for Alice Learner" in driver.session.last_message.text
 
         await driver.click("Change last vacation date")
         await driver.text("07/11/2030")
-        assert "Last vacation date: Nov 7" in driver.session.last_message.text
+        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
         await driver.click("Change start date")
         await driver.text("05/11/2030")
-        assert "First vacation date: Nov 5" in driver.session.last_message.text
+        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
 
         await driver.click("Change last vacation date")
         await driver.click("Back")
-        assert "First vacation date: Nov 5" in driver.session.last_message.text
-        assert "Last vacation date: Nov 7" in driver.session.last_message.text
+        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
+        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
 
         await driver.click("Change start date")
         rejected_message_id = driver.update_id + 1
@@ -327,8 +327,8 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
         assert "cannot be after its end date" in driver.session.last_message.text
         assert rejected_message_id not in driver.deleted_message_ids()
         await driver.click("Back")
-        assert "First vacation date: Nov 5" in driver.session.last_message.text
-        assert "Last vacation date: Nov 7" in driver.session.last_message.text
+        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
+        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
         assert not any(
             request.url.path.startswith("/api/v1/vacations")
             and request.method in {"POST", "PUT"}
@@ -377,7 +377,7 @@ async def test_vacation_back_from_end_date_returns_to_start_date_prompt(
             driver.session.last_message.text
         )
         await driver.text("05/11/2030")
-        assert "First vacation date: Nov 5" in driver.session.last_message.text
+        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -562,7 +562,7 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
         )
         assert "Vacation created." in driver.session.last_message.text
         assert _vacation_button(driver, "Alice Learner") == (
-            "Alice Learner · Nov 4 (2030) – Nov 4 (2030)"
+            "Alice Learner · 4 нояб. (2030) – 4 нояб. (2030)"
         )
         vacation = (
             await db_session.execute(
@@ -596,8 +596,8 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
         )
         assert [item.id for item in listed.items] == [vacation.id]
         await driver.click(_vacation_button(driver, "Alice Learner"))
-        assert "First vacation date: Nov 4" in driver.session.last_message.text
-        assert "Last vacation date: Nov 4" in driver.session.last_message.text
+        assert "First vacation date: 4 нояб. (2030)" in driver.session.last_message.text
+        assert "Last vacation date: 4 нояб. (2030)" in driver.session.last_message.text
         assert "Starts:" not in driver.session.last_message.text
         assert "2030-11-04" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
@@ -605,7 +605,7 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
         await driver.click("Edit vacation")
         await driver.click("Change last vacation date")
         await driver.text("06/11/2030")
-        assert "Last vacation date: Nov 6" in driver.session.last_message.text
+        assert "Last vacation date: 6 нояб. (2030)" in driver.session.last_message.text
         await driver.click("Save vacation")
         assert "Vacation updated." in driver.session.last_message.text
         updated = await db_session.get(Event, vacation.id)

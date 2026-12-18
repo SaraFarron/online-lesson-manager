@@ -93,3 +93,11 @@ def test_every_key_used_in_code_exists_in_ru_catalog() -> None:
 
     assert missing == []
     assert wrong_kind == []
+
+
+def test_dynamic_date_keys_exist_in_catalog() -> None:
+    for month in range(1, 13):
+        assert t(f"date.month.{month}") != f"date.month.{month}"
+        assert t(f"date.month_short.{month}") != f"date.month_short.{month}"
+    for weekday in range(1, 8):
+        assert t(f"date.weekday_short.{weekday}") != f"date.weekday_short.{weekday}"

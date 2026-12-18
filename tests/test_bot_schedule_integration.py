@@ -306,12 +306,12 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             try:
                 await teacher_bot.click("Today")
                 teacher_today = teacher_bot.session.last_message.text
-                assert "Mon, Oct 19" in teacher_today
+                assert "Пн, 19 окт." in teacher_today
                 assert "NOW" in teacher_today
                 assert "Alice Learner" in teacher_today
                 assert "Bob Learner" in teacher_today
                 assert "Unrelated" not in teacher_today
-                assert teacher_today.count("Mon, Oct 19 23:30–Tue, Oct 20 1:30") == 1
+                assert teacher_today.count("Пн, 19 окт. 23:30–Вт, 20 окт. 1:30") == 1
                 day_select_count = sum(
                     statement.lstrip().upper().startswith("SELECT")
                     for statement in statements
@@ -343,7 +343,7 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             assert "Bob Learner" in teacher_week_text
             assert "Unrelated Teacher" not in teacher_week_text
             assert "Unrelated Student" not in teacher_week_text
-            assert teacher_week_text.count("Mon, Oct 19 23:30–Tue, Oct 20 1:30") == 1
+            assert teacher_week_text.count("Пн, 19 окт. 23:30–Вт, 20 окт. 1:30") == 1
             assert teacher_week_text.index("NOW") < teacher_week_text.index("⏳")
 
             teacher_token = api.tokens[TEACHER_TG_ID]
@@ -442,9 +442,9 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
                 ("GET", "/api/v1/auth/me"),
                 ("GET", "/api/v1/schedule/day"),
             ]
-            assert "Sun, Oct 18" in alice_text
+            assert "Вс, 18 окт." in alice_text
             assert "19:00–20:00" in alice_text
-            assert "Sun, Oct 18 23:00–Mon, Oct 19 0:00" in alice_text
+            assert "Вс, 18 окт. 23:00–Пн, 19 окт. 0:00" in alice_text
             assert "Alice Learner" not in alice_text
             assert "Bob Learner" not in alice_text
             assert "Teacher Owner" not in alice_text
@@ -457,7 +457,7 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
                 ("GET", "/api/v1/auth/me"),
                 ("GET", "/api/v1/schedule/day"),
             ]
-            assert "Sun, Oct 18" in bob_text
+            assert "Вс, 18 окт." in bob_text
             assert "20:00–21:00" in bob_text
             assert "Alice Learner" not in bob_text
             assert "Unrelated Student" not in bob_text

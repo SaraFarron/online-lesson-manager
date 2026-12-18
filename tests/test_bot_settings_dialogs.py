@@ -160,7 +160,7 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
         await driver.click("Work ends")
         await driver.text("18:30")
         await driver.click("Working days")
-        await driver.click("Sat")
+        await driver.click("Сб")
         await driver.click("Apply working days")
         await driver.click("Lesson length")
         await driver.text("45")
