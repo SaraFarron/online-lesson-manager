@@ -6,6 +6,7 @@ from typing import Literal
 from unicodedata import category
 from zoneinfo import ZoneInfo
 
+from i18n import t
 from telegram.api import ScheduleDay, ScheduleItem, ScheduleResponse
 from telegram.shared.inputs import format_compact_schedule_date, format_human_time
 
@@ -14,13 +15,13 @@ MAX_MESSAGE_UTF16_UNITS = 3500
 MAX_LABEL_CODEPOINTS = 80
 STALE_SNAPSHOT_AFTER = timedelta(hours=1)
 
-_EVENT_LABELS = {
-    "LESSON": "Lesson",
-    "BREAK": "Break",
-    "VACATION": "Vacation",
+_EVENT_LABEL_KEYS = {
+    "LESSON": "bot.schedule.event.lesson",
+    "BREAK": "bot.schedule.event.break",
+    "VACATION": "bot.schedule.event.vacation",
 }
 _STATUS_MARKERS = {"past": "✅", "ongoing": "▶️", "upcoming": "⏳"}
-_AUTOMATIC_BREAK_LABEL = "Automatic break"
+_AUTOMATIC_BREAK_LABEL_KEY = "bot.schedule.automatic_break"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,21 +51,28 @@ def format_schedule_pages(
             response.days[0].date, reference_date=current_date
         )
         range_title = (
-            f"Schedule for {range_start}"
+            t("bot.schedule.day_title", date=range_start)
             if response.period == "day"
-            else f"Week starting {range_start}"
+            else t("bot.schedule.week_title", date=range_start)
         )
-        snapshot_status = (
-            f"Snapshot as of {updated_date} at {updated_time} "
-            f"({escape(response.timezone)}); event statuses apply as of this time"
-        )
+        offline_title = t("bot.schedule.offline_title")
         header_lines = (
-            _TextLine(
-                "<b>OFFLINE — cached schedule</b>",
-                "OFFLINE — cached schedule",
-            ),
+            _TextLine(f"<b>{offline_title}</b>", offline_title),
             _TextLine(f"<b>{escape(range_title)}</b>", range_title),
-            _TextLine(snapshot_status, snapshot_status),
+            _TextLine(
+                t(
+                    "bot.schedule.snapshot_status",
+                    date=updated_date,
+                    time=updated_time,
+                    timezone=escape(response.timezone),
+                ),
+                t(
+                    "bot.schedule.snapshot_status",
+                    date=updated_date,
+                    time=updated_time,
+                    timezone=response.timezone,
+                ),
+            ),
         )
     header_markup = "\n".join(line.markup for line in header_lines)
     header_plain = "\n".join(line.plain for line in header_lines)
@@ -75,15 +83,19 @@ def format_schedule_pages(
     if not empty_today:
         footer_lines.append(
             _TextLine(
-                f"Timezone: {escape(response.timezone)}",
-                f"Timezone: {response.timezone}",
+                t("bot.schedule.timezone_line", timezone=escape(response.timezone)),
+                t("bot.schedule.timezone_line", timezone=response.timezone),
             )
         )
     if source == "live" and _is_stale(response.generated_at, now):
         footer_lines.append(
             _TextLine(
-                f"Updated {updated_date} at {escape(updated_time)}",
-                f"Updated {updated_date} at {updated_time}",
+                t(
+                    "bot.schedule.updated_line",
+                    date=updated_date,
+                    time=escape(updated_time),
+                ),
+                t("bot.schedule.updated_line", date=updated_date, time=updated_time),
             )
         )
     footer = tuple(footer_lines)
@@ -135,7 +147,7 @@ def _day_chunks(
     is_current_day = day.date == current_date
 
     if not day.items:
-        content = [_TextLine("No events", "No events")]
+        content = [_TextLine(t("bot.schedule.no_events"), t("bot.schedule.no_events"))]
         if is_current_day and show_now and not suppress_empty_today_now:
             content.append(_now_divider())
     elif is_current_day:
@@ -194,9 +206,9 @@ def _render_item(
         interval = f"{start_date} {start_clock}–{end_date} {end_clock}"
 
     event_label = (
-        _AUTOMATIC_BREAK_LABEL
+        t(_AUTOMATIC_BREAK_LABEL_KEY)
         if item.source_kind == "automatic_break"
-        else _EVENT_LABELS[item.event_type]
+        else t(_EVENT_LABEL_KEYS[item.event_type])
     )
     subject = ""
     markup_subject = ""
@@ -218,7 +230,8 @@ def _is_stale(generated_at: datetime, now: datetime | None) -> bool:
 
 
 def _now_divider() -> _TextLine:
-    return _TextLine("── <b>NOW</b> ──", "── NOW ──")
+    now = t("bot.schedule.now")
+    return _TextLine(f"── <b>{now}</b> ──", f"── {now} ──")
 
 
 def _safe_label(value: str) -> str:

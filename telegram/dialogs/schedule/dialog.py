@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from i18n import t
 from telegram.api import (
     BackendContractError,
     BackendError,
@@ -81,10 +82,7 @@ async def _open_schedule(
 ) -> None:
     role = _schedule_role(callback, manager)
     if role is None:
-        manager.dialog_data["error"] = (
-            "Previously authorized schedule access is no longer available. "
-            "Send /start to reconnect."
-        )
+        manager.dialog_data["error"] = t("bot.schedule.authorization_lost")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     state = await _load_schedule(
@@ -209,9 +207,8 @@ async def schedule_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
     if state.pages:
         schedule_text = state.pages[state.page]
     else:
-        schedule_text = feedback_block(error=state.error) + (
-            "Use the available schedule-view buttons to switch views, "
-            "or return to the schedule menu."
+        schedule_text = feedback_block(error=state.error) + t(
+            "bot.schedule.use_view_buttons"
         )
     return {
         "schedule_text": schedule_text,
@@ -257,7 +254,7 @@ async def _load_schedule(
             period=period,
             role=role,
             requested_date=requested_date if period == "week" else None,
-            error="The schedule response could not be displayed.",
+            error=t("bot.schedule.response_unavailable"),
         )
     except BackendError as exc:
         return ScheduleDialogState(
@@ -271,17 +268,14 @@ async def _load_schedule(
             period=period,
             role=role,
             requested_date=requested_date if period == "week" else None,
-            error=(
-                "This schedule range is unavailable; "
-                "no eligible cached copy is available."
-            ),
+            error=t("bot.schedule.range_unavailable"),
         )
     except ValidationError, ValueError:
         return ScheduleDialogState(
             period=period,
             role=role,
             requested_date=requested_date if period == "week" else None,
-            error="The schedule response could not be displayed.",
+            error=t("bot.schedule.response_unavailable"),
         )
     return ScheduleDialogState(
         period=period,
@@ -299,13 +293,13 @@ def build_schedule_dialog() -> Dialog:
             Format("{schedule_text}"),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.schedule.previous_button")),
                     id="previous",
                     on_click=previous_page,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.schedule.next_button")),
                     id="next",
                     on_click=next_page,
                     when="has_next",
@@ -313,13 +307,13 @@ def build_schedule_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous week"),
+                    Const(t("bot.schedule.previous_week_button")),
                     id="previous_week",
                     on_click=previous_week,
                     when="show_previous_week",
                 ),
                 Button(
-                    Const("Next week ▶"),
+                    Const(t("bot.schedule.next_week_button")),
                     id="next_week",
                     on_click=next_week,
                     when="show_next_week",
@@ -327,18 +321,22 @@ def build_schedule_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Today"),
+                    Const(t("bot.schedule.today_button")),
                     id="today",
                     on_click=switch_to_today,
                     when="show_today",
                 ),
                 Button(
-                    Const("This week"),
+                    Const(t("bot.schedule.week_button")),
                     id="week",
                     on_click=switch_to_week,
                     when="show_week",
                 ),
-                Button(Const("Back to home"), id="home", on_click=back_to_home),
+                Button(
+                    Const(t("bot.schedule.home_button")),
+                    id="home",
+                    on_click=back_to_home,
+                ),
             ),
             state=ScheduleScreens.view,
         ),

@@ -597,4 +597,218 @@ MESSAGES: Mapping[str, Message] = {
     "bot.broadcast.previous_results_button": "Предыдущие результаты",
     "bot.broadcast.next_results_button": "Следующие результаты",
     "bot.broadcast.home_button": "На главную",
+    # Schedule viewer.
+    "bot.schedule.event.lesson": "Урок",
+    "bot.schedule.event.break": "Перерыв",
+    "bot.schedule.event.vacation": "Отпуск",
+    "bot.schedule.automatic_break": "Автоматический перерыв",
+    "bot.schedule.day_title": "Расписание на {date}",
+    "bot.schedule.week_title": "Неделя с {date}",
+    "bot.schedule.offline_title": "ОФЛАЙН — сохранённое расписание",
+    "bot.schedule.snapshot_status": (
+        "Снимок на {date} в {time} ({timezone}); статусы событий актуальны на это время"
+    ),
+    "bot.schedule.timezone_line": "Часовой пояс: {timezone}",
+    "bot.schedule.updated_line": "Обновлено {date} в {time}",
+    "bot.schedule.no_events": "Событий нет",
+    "bot.schedule.now": "СЕЙЧАС",
+    "bot.schedule.authorization_lost": (
+        "Прежний доступ к расписанию больше не действует. "
+        "Отправьте /start, чтобы подключиться снова."
+    ),
+    "bot.schedule.response_unavailable": "Не удалось показать ответ с расписанием.",
+    "bot.schedule.range_unavailable": (
+        "Этот диапазон расписания недоступен; подходящей сохранённой копии нет."
+    ),
+    "bot.schedule.use_view_buttons": (
+        "Используйте кнопки просмотра расписания, чтобы переключить вид, "
+        "или вернитесь в меню расписания."
+    ),
+    "bot.schedule.previous_button": "◀ Назад",
+    "bot.schedule.next_button": "Далее ▶",
+    "bot.schedule.previous_week_button": "◀ Предыдущая неделя",
+    "bot.schedule.next_week_button": "Следующая неделя ▶",
+    "bot.schedule.today_button": "Сегодня",
+    "bot.schedule.week_button": "Эта неделя",
+    "bot.schedule.home_button": "На главную",
+    # Vacation management.
+    "bot.vacations.personal_subject": "Личный отпуск",
+    "bot.vacations.my_subject": "Мой отпуск",
+    "bot.vacations.subject_fallback": "выбранный человек",
+    "bot.vacations.error_select_student": "Выберите ученика с текущей страницы.",
+    "bot.vacations.error_reload_select": "Обновите список и выберите текущий отпуск.",
+    "bot.vacations.error_start_after_end": (
+        "Дата начала отпуска не может быть позже даты окончания."
+    ),
+    "bot.vacations.error_end_before_start": (
+        "Последний день отпуска не может быть раньше даты начала."
+    ),
+    "bot.vacations.error_end_out_of_range": (
+        "Последний день отпуска вне поддерживаемого диапазона."
+    ),
+    "bot.vacations.review_interval": (
+        "Первый день отпуска: {first}\n"
+        "Последний день отпуска: {last}\n"
+        "Часовой пояс: {timezone}"
+    ),
+    "bot.vacations.save_unknown_warning": (
+        "Результат сохранения неизвестен. Текущие отпуска перезагружены; "
+        "запись повторно не отправляется."
+    ),
+    "bot.vacations.delete_unknown_warning": (
+        "Результат удаления неизвестен. Текущие отпуска перезагружены; "
+        "удаление повторно не отправляется."
+    ),
+    "bot.vacations.changed_elsewhere_save": (
+        "Отпуск изменили в другом месте. Актуальные данные загружены; "
+        "проверьте их перед повторным сохранением."
+    ),
+    "bot.vacations.changed_elsewhere_delete": (
+        "Отпуск изменили в другом месте. Актуальные данные загружены; "
+        "проверьте их перед повторным удалением."
+    ),
+    "bot.vacations.updated_notice": "Отпуск обновлён.",
+    "bot.vacations.created_notice": "Отпуск создан.",
+    "bot.vacations.deleted_notice": (
+        "Отпуск удалён. Строки занятий не изменены; события, которые остались, "
+        "снова видны."
+    ),
+    "bot.vacations.refresh_failed_warning": (
+        "Отпуск сохранён, но свежие данные загрузить не удалось."
+    ),
+    "bot.vacations.empty_list": "Отпусков нет.",
+    "bot.vacations.students_page": "Ученики {first}–{last} из {total}",
+    "bot.vacations.no_students": "К этому преподавателю не привязано учеников.",
+    "bot.vacations.detail_text": (
+        "{subject}\n"
+        "Первый день отпуска: {first}\n"
+        "Последний день отпуска: {last}\n"
+        "Часовой пояс: {timezone}"
+    ),
+    "bot.vacations.detail_hides_events": (
+        "Этот отпуск скрывает пересекающиеся события расписания, не удаляя их."
+    ),
+    "bot.vacations.delete_warning": (
+        "Удалить этот отпуск? Существующие события снова появятся. "
+        "Занятия, удалённые или отменённые более ранним подтверждённым перерывом, "
+        "не будут восстановлены."
+    ),
+    "bot.vacations.date_format_hint": "в формате ДД ММ, ДД:ММ или ДД/ММ, при необходимости с годом",
+    "bot.vacations.start_date_prompt": "Введите дату начала отпуска {hint}.",
+    "bot.vacations.end_date_prompt": (
+        "Введите последний день отпуска (включительно) {hint}."
+    ),
+    "bot.vacations.list_window": "{feedback}Текущий отпуск: {subject_label}\n{page}",
+    "bot.vacations.detail_window": "{feedback}{detail_text}\n{notice}",
+    "bot.vacations.prompt_window": "{feedback}{prompt}",
+    "bot.vacations.confirm_date_window": (
+        "{feedback}{confirmation}\n"
+        "Подтвердите дату: она определена как дата следующего года."
+    ),
+    "bot.vacations.review_window": (
+        "{feedback}Проверьте отпуск для {subject_label}\n{review}\n{notice}"
+    ),
+    "bot.vacations.delete_window": "{feedback}{warning}",
+    "bot.vacations.previous_button": "◀ Назад",
+    "bot.vacations.next_button": "Далее ▶",
+    "bot.vacations.add_button": "Добавить отпуск",
+    "bot.vacations.reload_button": "Обновить отпуски",
+    "bot.vacations.home_button": "На главную",
+    "bot.vacations.edit_button": "Изменить отпуск",
+    "bot.vacations.delete_button": "Удалить отпуск",
+    "bot.vacations.reload_one_button": "Обновить отпуск",
+    "bot.vacations.back_to_list_button": "К списку",
+    "bot.vacations.change_assignee_button": "Изменить ученика",
+    "bot.vacations.confirm_date_button": "Подтвердить дату",
+    "bot.vacations.change_date_button": "Изменить дату",
+    "bot.vacations.save_button": "Сохранить отпуск",
+    "bot.vacations.change_start_button": "Изменить дату начала",
+    "bot.vacations.change_end_button": "Изменить последний день отпуска",
+    "bot.vacations.confirm_delete_button": "Подтвердить удаление",
+    # Student profiles.
+    "bot.profiles.unknown_time": "неизвестно",
+    "bot.profiles.username_line": "Имя пользователя: {username}",
+    "bot.profiles.added_line": "Добавлен: {date}",
+    "bot.profiles.homework_line": (
+        "Домашние задания: выполнено {completed} из {assigned}, "
+        "не выполнено {incomplete} (учеником: {by_student}, преподавателем: {by_teacher})"
+    ),
+    "bot.profiles.actions_heading": "История действий",
+    "bot.profiles.reference_unavailable": "недоступно",
+    "bot.profiles.reference_account": "аккаунт",
+    "bot.profiles.removed_line": "Удалён: {date}",
+    "bot.profiles.former_read_only": "Бывший ученик. Данные доступны только для чтения.",
+    "bot.profiles.impact_text": (
+        "Предпросмотр удаления:\n"
+        "• одноразовых уроков будет удалено: {one_off}\n"
+        "• регулярных серий будет обрезано: {truncate}\n"
+        "• регулярных серий будет удалено: {series_delete}\n"
+        "• будущих отмен будет удалено: {cancellations}\n"
+        "• загрузок будет отозвано: {uploads}\n"
+        "• уведомлений будет подавлено: {notifications}"
+    ),
+    "bot.profiles.result_text": (
+        "Ученик удалён: {removed_at}.\nУдалено одноразовых уроков: {one_off}."
+    ),
+    "bot.profiles.action.account_registered": "Регистрация аккаунта",
+    "bot.profiles.action.teacher_linked": "Привязка к преподавателю",
+    "bot.profiles.action.account_profile_updated": "Обновление профиля",
+    "bot.profiles.action.student_profile_created": "Создание профиля ученика",
+    "bot.profiles.action.student_settings_updated": "Обновление настроек ученика",
+    "bot.profiles.action.lesson_created": "Создан урок",
+    "bot.profiles.action.lesson_updated": "Урок изменён",
+    "bot.profiles.action.lesson_deleted": "Урок удалён",
+    "bot.profiles.action.lesson_series_created": "Создана серия уроков",
+    "bot.profiles.action.lesson_series_updated": "Серия уроков изменена",
+    "bot.profiles.action.lesson_series_deleted": "Серия уроков удалена",
+    "bot.profiles.action.lesson_occurrence_cancelled": "Отменено занятие серии",
+    "bot.profiles.action.lesson_occurrence_moved": "Перенесено занятие серии",
+    "bot.profiles.action.vacation_created": "Создан отпуск",
+    "bot.profiles.action.vacation_updated": "Отпуск изменён",
+    "bot.profiles.action.vacation_deleted": "Отпуск удалён",
+    "bot.profiles.action.homework_submission_created": "Отправлено решение домашнего задания",
+    "bot.profiles.action.homework_completed": "Домашнее задание выполнено",
+    "bot.profiles.resource.lesson": "урок",
+    "bot.profiles.resource.lesson_series": "серия уроков",
+    "bot.profiles.resource.vacation": "отпуск",
+    "bot.profiles.resource.homework": "домашнее задание",
+    "bot.profiles.resource.homework_submission": "решение",
+    "bot.profiles.students_count": PluralForms(
+        one="· {count} ученик", few="· {count} ученика", many="· {count} учеников"
+    ),
+    "bot.profiles.no_students": "В этом списке нет учеников.",
+    "bot.profiles.active_list_title": "Ученики",
+    "bot.profiles.former_list_title": "Бывшие ученики (только чтение)",
+    "bot.profiles.select_student": "Выберите ученика.",
+    "bot.profiles.select_from_page": "Выберите ученика с текущей страницы.",
+    "bot.profiles.status_changed": "Статус ученика изменился. Список обновлён.",
+    "bot.profiles.no_longer_active": "Этот ученик больше не активен. Список обновлён.",
+    "bot.profiles.only_active_removable": "Удалить можно только активного ученика.",
+    "bot.profiles.request_fresh_preview": (
+        "Запросите новый предпросмотр удаления перед подтверждением."
+    ),
+    "bot.profiles.confirmation_unavailable": (
+        "Данные подтверждения недоступны. Запросите новый предпросмотр."
+    ),
+    "bot.profiles.impact_changed": (
+        "Ученик или последствия изменились. Проверьте обновлённый профиль "
+        "и запросите новый предпросмотр."
+    ),
+    "bot.profiles.retry_same_warning": "{error} Повторите только то же подтверждение.",
+    "bot.profiles.cleanup_incomplete": (
+        "Удаление выполнено, но очистка загруженных файлов не завершена."
+    ),
+    "bot.profiles.removal_confirmed": "Удаление ученика подтверждено.",
+    "bot.profiles.no_active_preview": "Нет активного предпросмотра.",
+    "bot.profiles.result_unavailable": "Результат удаления недоступен.",
+    "bot.profiles.preview_expires": "Предпросмотр действителен пять минут.",
+    "bot.profiles.unavailable_text": "Повторите, когда сервер будет доступен.",
+    "bot.profiles.active_students_button": "Активные ученики",
+    "bot.profiles.close_button": "Закрыть",
+    "bot.profiles.retry_button": "Повторить",
+    "bot.profiles.view_homework_button": "Домашние задания",
+    "bot.profiles.remove_student_button": "Удалить ученика",
+    "bot.profiles.back_to_list_button": "К списку",
+    "bot.profiles.confirm_removal_button": "Подтвердить удаление",
+    "bot.profiles.retry_same_button": "Повторить подтверждение",
 }

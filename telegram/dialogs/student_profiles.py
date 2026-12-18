@@ -11,6 +11,7 @@ from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t
 from telegram.api import (
     BackendError,
     BackendUnavailable,
@@ -57,11 +58,45 @@ def _safe(value: object) -> str:
 
 def _format_utc(value: datetime | None) -> str:
     if value is None:
-        return "Unknown"
+        return t("bot.profiles.unknown_time")
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
+_ACTION_LABEL_KEYS = {
+    "account_registered": "bot.profiles.action.account_registered",
+    "teacher_linked": "bot.profiles.action.teacher_linked",
+    "account_profile_updated": "bot.profiles.action.account_profile_updated",
+    "student_profile_created": "bot.profiles.action.student_profile_created",
+    "student_settings_updated": "bot.profiles.action.student_settings_updated",
+    "lesson_created": "bot.profiles.action.lesson_created",
+    "lesson_updated": "bot.profiles.action.lesson_updated",
+    "lesson_deleted": "bot.profiles.action.lesson_deleted",
+    "lesson_series_created": "bot.profiles.action.lesson_series_created",
+    "lesson_series_updated": "bot.profiles.action.lesson_series_updated",
+    "lesson_series_deleted": "bot.profiles.action.lesson_series_deleted",
+    "lesson_occurrence_cancelled": "bot.profiles.action.lesson_occurrence_cancelled",
+    "lesson_occurrence_moved": "bot.profiles.action.lesson_occurrence_moved",
+    "vacation_created": "bot.profiles.action.vacation_created",
+    "vacation_updated": "bot.profiles.action.vacation_updated",
+    "vacation_deleted": "bot.profiles.action.vacation_deleted",
+    "homework_submission_created": "bot.profiles.action.homework_submission_created",
+    "homework_completed": "bot.profiles.action.homework_completed",
+}
+
+_RESOURCE_LABEL_KEYS = {
+    "lesson": "bot.profiles.resource.lesson",
+    "lesson_occurrence": "bot.profiles.resource.lesson",
+    "lesson_series": "bot.profiles.resource.lesson_series",
+    "vacation": "bot.profiles.resource.vacation",
+    "homework": "bot.profiles.resource.homework",
+    "homework_submission": "bot.profiles.resource.homework_submission",
+}
+
+
 def _action_label(action_type: str) -> str:
+    key = _ACTION_LABEL_KEYS.get(action_type)
+    if key is not None:
+        return t(key)
     return action_type.replace("_", " ").lower().capitalize()
 
 
@@ -69,26 +104,35 @@ def _profile_detail_text(profile: TeacherStudentProfileDetail) -> str:
     homework = profile.homework
     lines = [
         f"<b>{_safe(profile.display_name)}</b>",
-        f"Username: {_safe(profile.username_display)}",
-        f"Added: {_format_utc(profile.linked_at)}",
+        t("bot.profiles.username_line", username=_safe(profile.username_display)),
+        t("bot.profiles.added_line", date=_format_utc(profile.linked_at)),
     ]
     if homework.assigned:
         lines.append(
-            f"Homework: {homework.completed}/{homework.assigned} complete, "
-            f"{homework.incomplete} incomplete "
-            f"({homework.completed_by_student} by student, "
-            f"{homework.completed_by_teacher} by teacher)"
+            t(
+                "bot.profiles.homework_line",
+                completed=homework.completed,
+                assigned=homework.assigned,
+                incomplete=homework.incomplete,
+                by_student=homework.completed_by_student,
+                by_teacher=homework.completed_by_teacher,
+            )
         )
     if profile.actions:
-        lines.extend(["", "<b>Last 10 actions</b>"])
+        lines.extend(["", f"<b>{t('bot.profiles.actions_heading')}</b>"])
     for action in profile.actions:
         description = _action_label(action.action_type)
         if action.resource_available is False:
-            reference = "Item no longer available"
+            reference = t("bot.profiles.reference_unavailable")
         elif action.resource_type:
-            reference = _safe(action.resource_type.replace("_", " "))
+            resource_key = _RESOURCE_LABEL_KEYS.get(action.resource_type)
+            reference = (
+                t(resource_key)
+                if resource_key is not None
+                else _safe(action.resource_type.replace("_", " "))
+            )
         else:
-            reference = "Account"
+            reference = t("bot.profiles.reference_account")
         if action.resource_occurrence_at is not None:
             reference += f" · {_format_utc(action.resource_occurrence_at)}"
         lines.append(
@@ -98,8 +142,8 @@ def _profile_detail_text(profile: TeacherStudentProfileDetail) -> str:
         lines.extend(
             [
                 "",
-                f"Removed from this teacher: {_format_utc(profile.removed_at)}",
-                "This former-student profile is read-only.",
+                t("bot.profiles.removed_line", date=_format_utc(profile.removed_at)),
+                t("bot.profiles.former_read_only"),
             ]
         )
     return "\n".join(lines)
@@ -107,32 +151,23 @@ def _profile_detail_text(profile: TeacherStudentProfileDetail) -> str:
 
 def _impact_text(preview: StudentRemovalPreview) -> str:
     impact = preview.impact
-    return (
-        "<b>Review student removal</b>\n"
-        f"Future one-off lessons to delete (including ongoing): "
-        f"{impact.one_off_lessons_to_delete}\n"
-        f"Recurring series to truncate: {impact.recurring_series_to_truncate}\n"
-        f"Recurring series with no past occurrence to delete: "
-        f"{impact.recurring_series_to_delete}\n"
-        f"Future cancellations to discard: "
-        f"{impact.future_cancellations_to_delete}\n"
-        f"Staged uploads to revoke and clean up: {impact.staged_uploads_to_revoke}\n"
-        f"Unsent notifications to suppress: {impact.notifications_to_suppress}\n\n"
-        "The account stays active. Past lessons, homework, submissions, completion "
-        "status, committed files, and action history are retained. Sent notification "
-        "history is retained. The student may rejoin a teacher later."
+    return t(
+        "bot.profiles.impact_text",
+        one_off=impact.one_off_lessons_to_delete,
+        truncate=impact.recurring_series_to_truncate,
+        series_delete=impact.recurring_series_to_delete,
+        cancellations=impact.future_cancellations_to_delete,
+        uploads=impact.staged_uploads_to_revoke,
+        notifications=impact.notifications_to_suppress,
     )
 
 
 def _result_text(result: StudentRemovalResult) -> str:
     impact = result.impact
-    return (
-        "<b>Student removed from this teacher.</b>\n"
-        f"Removed at: {_format_utc(result.removed_at)}\n"
-        f"Past lessons retained; future one-off lessons removed: "
-        f"{impact.one_off_lessons_to_delete}\n"
-        "The account and homework history remain available to their authorized "
-        "owners. The student can rejoin later."
+    return t(
+        "bot.profiles.result_text",
+        removed_at=_format_utc(result.removed_at),
+        one_off=impact.one_off_lessons_to_delete,
     )
 
 
@@ -306,7 +341,7 @@ async def select_profile(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Select a student from the current page."
+        manager.dialog_data["error"] = t("bot.profiles.select_from_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     kind = str(manager.dialog_data.get("list_kind", "active"))
@@ -329,7 +364,7 @@ async def select_profile(
                 callback,
                 manager,
                 kind,
-                warning="This student changed status. The list was refreshed.",
+                warning=t("bot.profiles.status_changed"),
             )
             return
         manager.dialog_data["error"] = str(exc)
@@ -355,7 +390,7 @@ async def _refresh_after_removal(
     callback: CallbackQuery,
     manager: DialogManager,
     *,
-    warning: str = "This student is no longer active. The roster was refreshed.",
+    warning: str | None = None,
 ) -> None:
     if callback.message is None:
         raise ValueError("Student profile requires a private chat")
@@ -365,7 +400,7 @@ async def _refresh_after_removal(
         removal_preview=None,
         removal_request=None,
         outcome_unknown=False,
-        warning=warning,
+        warning=warning or t("bot.profiles.no_longer_active"),
     )
     loaded = await _load_profile_page(
         callback.from_user.id, callback.message.chat.id, manager, "active", 0
@@ -384,7 +419,7 @@ async def begin_student_removal(
     data = manager.dialog_data
     raw_profile = data.get("profile")
     if data.get("list_kind") != "active" or not isinstance(raw_profile, dict):
-        data["error"] = "Only an active student can be removed."
+        data["error"] = t("bot.profiles.only_active_removable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     profile = TeacherStudentProfileDetail.model_validate(raw_profile)
@@ -455,7 +490,7 @@ async def _send_removal_confirmation(
     raw_profile = data.get("profile")
     raw_preview = data.get("removal_preview")
     if not isinstance(raw_profile, dict) or not isinstance(raw_preview, dict):
-        data.update(error="Request a fresh removal preview before confirming.")
+        data.update(error=t("bot.profiles.request_fresh_preview"))
         await manager.switch_to(StudentProfileScreens.detail, show_mode=ShowMode.EDIT)
         return
     profile = TeacherStudentProfileDetail.model_validate(raw_profile)
@@ -464,7 +499,7 @@ async def _send_removal_confirmation(
         if not isinstance(raw_request, dict):
             data.update(
                 outcome_unknown=False,
-                error="The confirmation details are unavailable. Request a fresh preview.",
+                error=t("bot.profiles.confirmation_unavailable"),
                 removal_preview=None,
             )
             await manager.switch_to(
@@ -510,10 +545,7 @@ async def _send_removal_confirmation(
             await _refresh_after_removal(
                 callback,
                 manager,
-                warning=(
-                    "The student or impact changed. Review the refreshed profile "
-                    "and request a new preview."
-                ),
+                warning=t("bot.profiles.impact_changed"),
             )
             return
         data.update(error=str(exc), removal_request=None)
@@ -524,7 +556,7 @@ async def _send_removal_confirmation(
             submitting=False,
             outcome_unknown=True,
             error="",
-            warning=f"{exc} Retry only the same confirmation.",
+            warning=t("bot.profiles.retry_same_warning", error=exc),
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
@@ -533,7 +565,7 @@ async def _send_removal_confirmation(
         data.update(
             submitting=False,
             outcome_unknown=False,
-            error="Removal committed, but staged-file cleanup is incomplete.",
+            error=t("bot.profiles.cleanup_incomplete"),
             removal_result=result.model_dump(mode="json"),
             removal_preview=None,
             removal_request=None,
@@ -556,7 +588,7 @@ async def show_former_students_after_removal(
     callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
     await _switch_profile_list(
-        callback, manager, "former", warning="Student removal was confirmed."
+        callback, manager, "former", warning=t("bot.profiles.removal_confirmed")
     )
 
 
@@ -630,7 +662,7 @@ async def student_profile_data(
     label = page_label(
         page_number,
         page_count(total, PROFILE_PAGE_SIZE),
-        f"· {total} student(s)",
+        plural("bot.profiles.students_count", total),
     )
     return {
         "feedback": feedback_block(
@@ -640,18 +672,24 @@ async def student_profile_data(
         "profiles": profiles,
         "profile_page": (
             (f"{label}\n" if label else "")
-            + ("\n".join(profile_lines) or "No students on this list.")
+            + ("\n".join(profile_lines) or t("bot.profiles.no_students"))
         ),
-        "list_title": "Former students (read-only)" if kind == "former" else "Students",
+        "list_title": (
+            t("bot.profiles.former_list_title")
+            if kind == "former"
+            else t("bot.profiles.active_list_title")
+        ),
         "is_active_list": kind == "active",
         "has_previous": skip > 0,
         "has_next": skip + PROFILE_PAGE_SIZE < total,
         "profile_detail": _profile_detail_text(profile)
         if profile
-        else "Select a student.",
+        else t("bot.profiles.select_student"),
         "can_remove": profile is not None and kind == "active",
         "can_view_homework": profile is not None and profile.homework.assigned > 0,
-        "removal_impact": _impact_text(preview) if preview else "No active preview.",
+        "removal_impact": (
+            _impact_text(preview) if preview else t("bot.profiles.no_active_preview")
+        ),
         "can_confirm": preview is not None
         and not data.get("submitting")
         and not data.get("outcome_unknown"),
@@ -664,7 +702,7 @@ async def student_profile_data(
         "submitting": bool(data.get("submitting")),
         "result_text": _result_text(result)
         if result
-        else "Removal result unavailable.",
+        else t("bot.profiles.result_unavailable"),
         "has_result": result is not None,
         "can_return_to_former": kind == "former",
         "can_return_to_active": kind == "active",
@@ -686,13 +724,13 @@ def build_student_profiles_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("shared.slot_previous")),
                     id="previous",
                     on_click=previous_profiles,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("shared.slot_next")),
                     id="next",
                     on_click=next_profiles,
                     when="has_next",
@@ -701,12 +739,16 @@ def build_student_profiles_dialog() -> Dialog:
             # The former-student list is intentionally not exposed in the UI yet;
             # its handlers and window stay reachable only through code.
             Button(
-                Const("Active students"),
+                Const(t("bot.profiles.active_students_button")),
                 id="active",
                 on_click=show_active_students,
                 when="can_return_to_former",
             ),
-            Button(Const("Close"), id="close", on_click=close_student_profiles),
+            Button(
+                Const(t("bot.profiles.close_button")),
+                id="close",
+                on_click=close_student_profiles,
+            ),
             state=StudentProfileScreens.active,
         ),
         Window(
@@ -722,67 +764,74 @@ def build_student_profiles_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("shared.slot_previous")),
                     id="previous",
                     on_click=previous_profiles,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("shared.slot_next")),
                     id="next",
                     on_click=next_profiles,
                     when="has_next",
                 ),
             ),
             Button(
-                Const("Active students"),
+                Const(t("bot.profiles.active_students_button")),
                 id="active",
                 on_click=show_active_students,
             ),
-            Button(Const("Close"), id="close", on_click=close_student_profiles),
+            Button(
+                Const(t("bot.profiles.close_button")),
+                id="close",
+                on_click=close_student_profiles,
+            ),
             state=StudentProfileScreens.former,
         ),
         Window(
             Format("{feedback}{profile_detail}"),
             Button(
-                Const("View homework"),
+                Const(t("bot.profiles.view_homework_button")),
                 id="homework",
                 on_click=open_teacher_homework_for_student,
                 when="can_view_homework",
             ),
             Button(
-                Const("Remove student"),
+                Const(t("bot.profiles.remove_student_button")),
                 id="remove",
                 on_click=begin_student_removal,
                 when="can_remove",
             ),
             Button(
-                Const("Back to list"),
+                Const(t("bot.profiles.back_to_list_button")),
                 id="back",
                 on_click=back_to_profile_list,
             ),
-            Button(Const("Close"), id="close", on_click=close_student_profiles),
+            Button(
+                Const(t("bot.profiles.close_button")),
+                id="close",
+                on_click=close_student_profiles,
+            ),
             state=StudentProfileScreens.detail,
         ),
         Window(
             Format(
-                "{feedback}{removal_impact}\n\n"
-                "Confirmation preview expires after five minutes."
+                "{feedback}{removal_impact}\n\n" + t("bot.profiles.preview_expires")
             ),
             Button(
-                Const("Confirm removal"),
+                Const(t("bot.profiles.confirm_removal_button")),
                 id="confirm",
                 on_click=confirm_student_removal,
                 when="can_confirm",
             ),
             Button(
-                Const("Retry same confirmation"),
+                Const(t("bot.profiles.retry_same_button")),
                 id="retry",
                 on_click=retry_student_removal,
                 when="can_retry",
             ),
             Button(
-                Const("Cancel"),
+                Const(t("bot.common.cancel")),
                 id="cancel",
                 on_click=cancel_student_removal,
                 when="can_cancel",
@@ -791,13 +840,25 @@ def build_student_profiles_dialog() -> Dialog:
         ),
         Window(
             Format("{feedback}{result_text}"),
-            Button(Const("Close"), id="close", on_click=close_student_profiles),
+            Button(
+                Const(t("bot.profiles.close_button")),
+                id="close",
+                on_click=close_student_profiles,
+            ),
             state=StudentProfileScreens.result,
         ),
         Window(
-            Format("{feedback}Retry when the backend is available."),
-            Button(Const("Retry"), id="retry", on_click=retry_profile_list),
-            Button(Const("Close"), id="close", on_click=close_student_profiles),
+            Format("{feedback}" + t("bot.profiles.unavailable_text")),
+            Button(
+                Const(t("bot.profiles.retry_button")),
+                id="retry",
+                on_click=retry_profile_list,
+            ),
+            Button(
+                Const(t("bot.profiles.close_button")),
+                id="close",
+                on_click=close_student_profiles,
+            ),
             state=StudentProfileScreens.unavailable,
         ),
         getter=student_profile_data,

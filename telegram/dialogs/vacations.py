@@ -12,6 +12,7 @@ from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
 
+from i18n import t, template
 from telegram.api import (
     BackendError,
     BackendOutcomeUnknown,
@@ -189,7 +190,7 @@ async def begin_create(
         outcome_unknown=False,
         submitting=False,
         subject_id=data["account_id"],
-        subject_label="Personal vacation",
+        subject_label=t("bot.vacations.personal_subject"),
         date_field="start_date",
         pending_date=None,
         date_confirmation=None,
@@ -200,7 +201,7 @@ async def begin_create(
         picker_total=0,
     )
     if not data["is_teacher"]:
-        data["subject_label"] = "My vacation"
+        data["subject_label"] = t("bot.vacations.my_subject")
     await manager.switch_to(VacationScreens.start_date, show_mode=ShowMode.EDIT)
 
 
@@ -303,7 +304,7 @@ async def select_vacation_subject(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Select a student from the current page."
+        manager.dialog_data["error"] = t("bot.vacations.error_select_student")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
@@ -321,7 +322,7 @@ async def choose_personal_vacation(
 ) -> None:
     manager.dialog_data.update(
         subject_id=manager.dialog_data["account_id"],
-        subject_label="Personal vacation",
+        subject_label=t("bot.vacations.personal_subject"),
         resolution=None,
         error="",
     )
@@ -391,7 +392,7 @@ async def select_vacation(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Reload the list and select a current vacation."
+        manager.dialog_data["error"] = t("bot.vacations.error_reload_select")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -489,13 +490,9 @@ async def _date_input(
         if other_date is not None:
             existing_date = date.fromisoformat(other_date)
             if field == "start_date" and parsed.value > existing_date:
-                raise ValueError(
-                    "The vacation start date cannot be after its end date."
-                )
+                raise ValueError(t("bot.vacations.error_start_after_end"))
             if field == "end_date" and parsed.value < existing_date:
-                raise ValueError(
-                    "The last vacation date cannot be before its start date."
-                )
+                raise ValueError(t("bot.vacations.error_end_before_start"))
     except ValueError as exc:
         manager.dialog_data["error"] = str(exc)
         manager.show_mode = ShowMode.EDIT
@@ -591,13 +588,11 @@ def _local_interval(data: dict[str, Any]) -> tuple[datetime, datetime]:
     start_date = date.fromisoformat(data["start_date"])
     end_date = date.fromisoformat(data["end_date"])
     if end_date < start_date:
-        raise ValueError("The last vacation date cannot be before the start date.")
+        raise ValueError(t("bot.vacations.error_end_before_start"))
     try:
         exclusive_end = end_date + timedelta(days=1)
     except OverflowError as exc:
-        raise ValueError(
-            "The last vacation date is outside the supported range."
-        ) from exc
+        raise ValueError(t("bot.vacations.error_end_out_of_range")) from exc
     return datetime.combine(start_date, time.min), datetime.combine(
         exclusive_end, time.min
     )
@@ -608,10 +603,11 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     try:
         _local_interval(data)
         timezone = data["viewer_timezone"]
-        interval = (
-            f"First vacation date: {_format_date(date.fromisoformat(data['start_date']), timezone)}\n"
-            f"Last vacation date: {_format_date(date.fromisoformat(data['end_date']), timezone)}\n"
-            f"Timezone: {timezone}"
+        interval = t(
+            "bot.vacations.review_interval",
+            first=_format_date(date.fromisoformat(data["start_date"]), timezone),
+            last=_format_date(date.fromisoformat(data["end_date"]), timezone),
+            timezone=timezone,
         )
         valid = True
     except (KeyError, TypeError, ValueError) as exc:
@@ -619,7 +615,7 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         valid = False
     return {
         "subject_label": escape(
-            str(data.get("subject_label") or "the selected person")
+            str(data.get("subject_label") or t("bot.vacations.subject_fallback"))
         ),
         "review": escape(interval),
         "feedback": feedback_block(
@@ -709,10 +705,7 @@ async def submit_vacation(
             revision=revision,
         )
     except BackendOutcomeUnknown:
-        warning = (
-            "The save result is unknown. Current vacations are reloaded; "
-            "the write will not be repeated."
-        )
+        warning = t("bot.vacations.save_unknown_warning")
         data.update(
             submitting=False,
             outcome_unknown=True,
@@ -732,10 +725,7 @@ async def submit_vacation(
             notice="",
         )
         if stale:
-            data["notice"] = (
-                "The vacation changed elsewhere. Current details were reloaded; "
-                "review them before saving again."
-            )
+            data["notice"] = t("bot.vacations.changed_elsewhere_save")
             await _reload_detail(callback, manager)
         else:
             await manager.show(show_mode=ShowMode.EDIT)
@@ -749,7 +739,9 @@ async def submit_vacation(
         submitting=False,
         outcome_unknown=False,
         needs_reload=False,
-        notice="Vacation updated." if method == "PUT" else "Vacation created.",
+        notice=t("bot.vacations.updated_notice")
+        if method == "PUT"
+        else t("bot.vacations.created_notice"),
         error="",
         warning="",
     )
@@ -794,10 +786,7 @@ async def confirm_delete(
             revision=detail.revision,
         )
     except BackendOutcomeUnknown:
-        warning = (
-            "The delete result is unknown. Current vacations are reloaded; "
-            "the delete will not be repeated."
-        )
+        warning = t("bot.vacations.delete_unknown_warning")
         data.update(
             submitting=False,
             outcome_unknown=True,
@@ -815,10 +804,7 @@ async def confirm_delete(
             error=str(exc),
         )
         if stale:
-            data["notice"] = (
-                "The vacation changed elsewhere. Current details were reloaded; "
-                "review them before deleting again."
-            )
+            data["notice"] = t("bot.vacations.changed_elsewhere_delete")
             await _reload_detail(callback, manager)
         else:
             await manager.show(show_mode=ShowMode.EDIT)
@@ -831,10 +817,7 @@ async def confirm_delete(
         submitting=False,
         needs_reload=False,
         outcome_unknown=False,
-        notice=(
-            "Vacation deleted. Existing lesson rows are unchanged; events that "
-            "still exist are visible again."
-        ),
+        notice=t("bot.vacations.deleted_notice"),
         error="",
     )
     await _load_page(callback, manager, int(data.get("skip", 0)))
@@ -856,7 +839,7 @@ async def _reload_detail(callback: CallbackQuery, manager: DialogManager) -> Non
         data.update(
             error=str(exc),
             needs_reload=True,
-            warning="The vacation was saved, but fresh details could not be loaded.",
+            warning=t("bot.vacations.refresh_failed_warning"),
             notice="",
         )
         await manager.switch_to(VacationScreens.detail, show_mode=ShowMode.EDIT)
@@ -917,7 +900,7 @@ async def list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
             )
             for item in items
         ],
-        "empty_state": "No vacations." if total == 0 else "",
+        "empty_state": t("bot.vacations.empty_list") if total == 0 else "",
         "timezone": escape(data["viewer_timezone"]),
         "feedback": feedback_block(
             error=str(data.get("error", "")),
@@ -940,15 +923,22 @@ async def subject_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any
             (escape(str(item["display_label"])), str(item["id"])) for item in items
         ],
         "page": (
-            f"Students {skip + 1}–{min(skip + len(items), total)} of {total}"
+            t(
+                "bot.vacations.students_page",
+                first=skip + 1,
+                last=min(skip + len(items), total),
+                total=total,
+            )
             if total
-            else "No students are linked to this teacher."
+            else t("bot.vacations.no_students")
         ),
         "feedback": feedback_block(
             error=str(data.get("error", "")),
             warning=str(data.get("warning", "")),
         ),
-        "subject_label": escape(str(data.get("subject_label") or "Personal vacation")),
+        "subject_label": escape(
+            str(data.get("subject_label") or t("bot.vacations.personal_subject"))
+        ),
         "has_previous": skip > 0,
         "has_next": skip + len(items) < total,
     }
@@ -962,11 +952,15 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     inclusive_end = _inclusive_end_date(detail.end, timezone)
     return {
         "detail_text": escape(
-            f"{detail.subject_label}\n"
-            f"First vacation date: {_format_date(first, timezone)}\n"
-            f"Last vacation date: {_format_date(inclusive_end, timezone)}\n"
-            f"Timezone: {timezone}\n"
-            "This vacation hides overlapping schedule events without deleting them."
+            t(
+                "bot.vacations.detail_text",
+                subject=detail.subject_label,
+                first=_format_date(first, timezone),
+                last=_format_date(inclusive_end, timezone),
+                timezone=timezone,
+            )
+            + "\n"
+            + t("bot.vacations.detail_hides_events")
         ),
         "feedback": feedback_block(
             error=str(data.get("error", "")),
@@ -980,11 +974,7 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
 
 async def delete_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     return {
-        "warning": (
-            "Delete this vacation? Existing events that still exist will show again. "
-            "Lessons deleted or cancelled by an earlier confirmed break will not "
-            "be restored."
-        ),
+        "warning": t("bot.vacations.delete_warning"),
         "feedback": feedback_block(
             error=str(dialog_manager.dialog_data.get("error", "")),
             warning=str(dialog_manager.dialog_data.get("warning", "")),
@@ -995,9 +985,9 @@ async def delete_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     }
 
 
-def _date_prompt_data(data: dict[str, Any], prompt: str) -> dict[str, Any]:
+def _date_prompt_data(data: dict[str, Any], prompt_key: str) -> dict[str, Any]:
     return {
-        "prompt": f"{prompt} as DD MM, DD:MM or DD/MM, optionally with a year.",
+        "prompt": t(prompt_key, hint=t("bot.vacations.date_format_hint")),
         "feedback": feedback_block(
             error=str(data.get("error", "")),
             warning=str(data.get("warning", "")),
@@ -1008,12 +998,14 @@ def _date_prompt_data(data: dict[str, Any], prompt: str) -> dict[str, Any]:
 
 
 async def start_date_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
-    return _date_prompt_data(dialog_manager.dialog_data, "Enter the start date")
+    return _date_prompt_data(
+        dialog_manager.dialog_data, "bot.vacations.start_date_prompt"
+    )
 
 
 async def end_date_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     return _date_prompt_data(
-        dialog_manager.dialog_data, "Enter the last vacation date (inclusive)"
+        dialog_manager.dialog_data, "bot.vacations.end_date_prompt"
     )
 
 
@@ -1047,31 +1039,39 @@ def build_vacation_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.vacations.previous_button")),
                     id="previous",
                     on_click=previous_vacations,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.vacations.next_button")),
                     id="next",
                     on_click=next_vacations,
                     when="has_next",
                 ),
             ),
-            Button(Const("Add vacation"), id="add", on_click=begin_create),
             Button(
-                Const("Reload vacations"),
+                Const(t("bot.vacations.add_button")), id="add", on_click=begin_create
+            ),
+            Button(
+                Const(t("bot.vacations.reload_button")),
                 id="reload",
                 on_click=reload_vacations,
                 when="can_reload",
             ),
-            Button(Const("Back to home"), id="home", on_click=return_home),
+            Button(
+                Const(t("bot.vacations.home_button")), id="home", on_click=return_home
+            ),
             state=VacationScreens.menu,
             getter=list_data,
         ),
         Window(
-            Format("{feedback}Current vacation: {subject_label}\n{page}"),
+            Format(
+                template(
+                    "bot.vacations.list_window", "feedback", "subject_label", "page"
+                )
+            ),
             Column(
                 Select(
                     Format("{item[0]}"),
@@ -1082,137 +1082,173 @@ def build_vacation_dialog() -> Dialog:
                 )
             ),
             Button(
-                Const("Personal vacation"),
+                Const(t("bot.vacations.personal_subject")),
                 id="personal",
                 on_click=choose_personal_vacation,
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.vacations.previous_button")),
                     id="previous",
                     on_click=previous_students,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.vacations.next_button")),
                     id="next",
                     on_click=next_students,
                     when="has_next",
                 ),
             ),
-            Button(Const("Back"), id="back", on_click=cancel_subject_picker),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=cancel_subject_picker
+            ),
             state=VacationScreens.subject,
             getter=subject_data,
         ),
         Window(
-            Format("{feedback}{detail_text}\n{notice}"),
+            Format(
+                template(
+                    "bot.vacations.detail_window", "feedback", "detail_text", "notice"
+                )
+            ),
             Button(
-                Const("Edit vacation"),
+                Const(t("bot.vacations.edit_button")),
                 id="edit",
                 on_click=begin_edit,
                 when="can_manage",
             ),
             Button(
-                Const("Delete vacation"),
+                Const(t("bot.vacations.delete_button")),
                 id="delete",
                 on_click=begin_delete,
                 when="can_manage",
             ),
             Button(
-                Const("Reload vacation"),
+                Const(t("bot.vacations.reload_one_button")),
                 id="reload",
                 on_click=reload_vacations,
                 when="can_reload",
             ),
-            Button(Const("Back to list"), id="list", on_click=back_to_list),
+            Button(
+                Const(t("bot.vacations.back_to_list_button")),
+                id="list",
+                on_click=back_to_list,
+            ),
             state=VacationScreens.detail,
             getter=detail_data,
         ),
         Window(
-            Format("{feedback}{prompt}"),
+            Format(template("bot.vacations.prompt_window", "feedback", "prompt")),
             TextInput(
                 "start_date",
                 on_success=start_date_input,
                 on_error=date_input_error,
             ),
             Button(
-                Const("Change assignee"),
+                Const(t("bot.vacations.change_assignee_button")),
                 id="change_assignee",
                 on_click=edit_subject_from_start_date,
                 when="can_change_subject",
             ),
-            Button(Const("Back"), id="back", on_click=back_from_field_editor),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_menu),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=back_from_field_editor
+            ),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
             state=VacationScreens.start_date,
             getter=start_date_data,
         ),
         Window(
-            Format("{feedback}{confirmation}\nConfirm this inferred next-year date."),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_date),
-            Button(Const("Change date"), id="change", on_click=change_date),
-            Button(Const("Back"), id="back", on_click=back_from_field_editor),
+            Format(
+                template(
+                    "bot.vacations.confirm_date_window", "feedback", "confirmation"
+                )
+            ),
+            Button(
+                Const(t("bot.vacations.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_date,
+            ),
+            Button(
+                Const(t("bot.vacations.change_date_button")),
+                id="change",
+                on_click=change_date,
+            ),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=back_from_field_editor
+            ),
             state=VacationScreens.confirm_date,
             getter=confirmation_data,
         ),
         Window(
-            Format("{feedback}{prompt}"),
+            Format(template("bot.vacations.prompt_window", "feedback", "prompt")),
             TextInput("end_date", on_success=end_date_input, on_error=date_input_error),
             Button(
-                Const("Change assignee"),
+                Const(t("bot.vacations.change_assignee_button")),
                 id="change_assignee",
                 on_click=edit_subject_from_end_date,
                 when="can_change_subject",
             ),
-            Button(Const("Back"), id="back", on_click=back_from_field_editor),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_menu),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=back_from_field_editor
+            ),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
             state=VacationScreens.end_date,
             getter=end_date_data,
         ),
         Window(
-            Format("{feedback}Review vacation for {subject_label}\n{review}\n{notice}"),
+            Format(
+                template(
+                    "bot.vacations.review_window",
+                    "feedback",
+                    "subject_label",
+                    "review",
+                    "notice",
+                )
+            ),
             Button(
-                Const("Save vacation"),
+                Const(t("bot.vacations.save_button")),
                 id="submit",
                 on_click=submit_vacation,
                 when="can_submit",
             ),
             Button(
-                Const("Change start date"),
+                Const(t("bot.vacations.change_start_button")),
                 id="edit_date",
                 on_click=edit_start_date,
                 when="can_edit",
             ),
             Button(
-                Const("Change last vacation date"),
+                Const(t("bot.vacations.change_end_button")),
                 id="edit_end",
                 on_click=edit_end_date,
                 when="can_edit",
             ),
             Button(
-                Const("Change assignee"),
+                Const(t("bot.vacations.change_assignee_button")),
                 id="edit_subject",
                 on_click=edit_subject_from_review,
                 when="can_change_subject",
             ),
             Button(
-                Const("Reload vacation"),
+                Const(t("bot.vacations.reload_one_button")),
                 id="reload",
                 on_click=reload_vacations,
                 when="can_reload",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_menu),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
             state=VacationScreens.review,
             getter=review_data,
         ),
         Window(
-            Format("{feedback}{warning}"),
+            Format(template("bot.vacations.delete_window", "feedback", "warning")),
             Button(
-                Const("Confirm delete"),
+                Const(t("bot.vacations.confirm_delete_button")),
                 id="confirm",
                 on_click=confirm_delete,
                 when="can_confirm",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=cancel_delete),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=cancel_delete),
             state=VacationScreens.confirm_delete,
             getter=delete_data,
         ),
