@@ -534,18 +534,29 @@ async def test_dst_gap_lesson_time_is_deleted_after_backend_resolution(
 ) -> None:
     teacher, _student = await _seed_accounts(db_session)
     teacher.timezone = "America/New_York"
+    teacher.working_days = [1, 2, 3, 4, 5, 6, 7]
     await db_session.commit()
     monkeypatch.setitem(
         app.dependency_overrides,
         get_schedule_clock,
         lambda: datetime(2026, 10, 20, 8, tzinfo=UTC),
     )
-    _, driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(teacher))
+    api, driver, http, _ = await _make_bot(
+        client, bot_service_key, _telegram_id(teacher)
+    )
+    original = api.read_available_start_times
+
+    async def unavailable_once(*_args, **_kwargs):
+        monkeypatch.setattr(api, "read_available_start_times", original)
+        raise BackendUnavailable()
+
+    monkeypatch.setattr(api, "read_available_start_times", unavailable_once)
     try:
         await driver.text("/start")
         await driver.click("Add lesson")
         await driver.click("One time")
         await driver.text("14/03/2027")
+        assert "Backend unavailable." in driver.session.last_message.text
         await driver.click("Enter time manually")
         time_message_id = driver.update_id + 1
         await driver.text("02:30")
@@ -712,12 +723,14 @@ async def test_policy_rejection_keeps_review_editable(
         await driver.click("Change assignee")
         await driver.click("Alice Learner")
         await driver.click("One time")
-        await driver.text("25/10/2026")
+        await driver.text("25/01/2027")
         await driver.click("Enter time manually")
-        await driver.text("10:00")
+        await driver.text("06:00")
         await driver.click("Create lesson")
 
-        assert "not one of the teacher" in (driver.session.last_message.text)
+        assert "before the teacher&#x27;s working hours" in (
+            driver.session.last_message.text
+        )
         await driver.click("Change date")
         assert "Enter the lesson start date" in driver.session.last_message.text
         assert not list((await db_session.scalars(select(Event))).all())
@@ -1201,7 +1214,8 @@ async def test_time_picker_empty_day_and_manual_fallback(
         )
         labels = _labels(driver)
         assert not any(label[:1].isdigit() for label in labels)
-        assert {"Enter time manually", "Change date", "Cancel"} <= set(labels)
+        assert {"Change date", "Cancel"} <= set(labels)
+        assert "Enter time manually" not in labels
 
         await driver.click("Change date")
         await driver.text("20/10/2026")

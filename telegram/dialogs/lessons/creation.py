@@ -287,6 +287,9 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         **slot_picker_data(data),
         "slot_prompt": slot_prompt,
         "slots_failed": bool(data.get("slots_failed")),
+        "can_enter_manually": bool(
+            data.get("slots_failed") or data.get("slot_options")
+        ),
         "students": students,
         "picker_page": f"\n{picker_label}" if picker_label else "",
         "personal_label": "personal lesson",
@@ -1248,7 +1251,10 @@ def build_lesson_dialog() -> Dialog:
                 Const("Retry"), id="retry", on_click=retry_slots, when="slots_failed"
             ),
             Button(
-                Const("Enter time manually"), id="manual", on_click=open_manual_time
+                Const("Enter time manually"),
+                id="manual",
+                on_click=open_manual_time,
+                when="can_enter_manually",
             ),
             Button(Const("Change date"), id="change_date", on_click=edit_start_date),
             Button(Const("Cancel"), id="cancel", on_click=return_home),

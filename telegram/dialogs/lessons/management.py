@@ -1576,7 +1576,10 @@ def build_event_management_dialog() -> Dialog:
                 Const("Retry"), id="retry", on_click=retry_slots, when="slots_failed"
             ),
             Button(
-                Const("Enter time manually"), id="manual", on_click=open_manual_time
+                Const("Enter time manually"),
+                id="manual",
+                on_click=open_manual_time,
+                when="can_enter_manually",
             ),
             Button(Const("Change date"), id="date", on_click=change_date),
             Button(Const("Back to event"), id="detail", on_click=back_to_detail),
@@ -1703,5 +1706,8 @@ def _slot_view(manager: DialogManager) -> dict[str, Any]:
         **slot_picker_data(data),
         "slot_prompt": prompt,
         "slots_failed": bool(data.get("slots_failed")),
+        "can_enter_manually": bool(
+            data.get("slots_failed") or data.get("slot_options")
+        ),
         "has_slot_picker": has_picker,
     }
