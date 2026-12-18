@@ -5,7 +5,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.widgets.input import ManagedTextInput, TextInput
-from aiogram_dialog.widgets.kbd import Button, Multiselect, Row
+from aiogram_dialog.widgets.kbd import Button, Column, Multiselect, Row
 from aiogram_dialog.widgets.kbd.select import ManagedMultiselect
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
@@ -1037,13 +1037,15 @@ def build_settings_dialog() -> Dialog:
         ),
         Window(
             Format("{feedback}Working days\nSelect at least one weekday."),
-            Multiselect(
-                Format("✓ {item[0]}"),
-                Format("{item[0]}"),
-                id="working_days_select",
-                item_id_getter=lambda item: item[1],
-                items="days",
-                type_factory=int,
+            Column(
+                Multiselect(
+                    Format("✓ {item[0]}"),
+                    Format("{item[0]}"),
+                    id="working_days_select",
+                    item_id_getter=lambda item: item[1],
+                    items="days",
+                    type_factory=int,
+                ),
             ),
             Button(
                 Const("Apply working days"),

@@ -518,13 +518,15 @@ def build_wizard() -> Dialog:
         ),
         Window(
             Format("{feedback}Working days"),
-            Multiselect(
-                Format("✓ {item[0]}"),
-                Format("{item[0]}"),
-                id="working_days",
-                item_id_getter=lambda item: item[1],
-                items="days",
-                type_factory=int,
+            Column(
+                Multiselect(
+                    Format("✓ {item[0]}"),
+                    Format("{item[0]}"),
+                    id="working_days",
+                    item_id_getter=lambda item: item[1],
+                    items="days",
+                    type_factory=int,
+                ),
             ),
             Button(Const("Next"), id="next", on_click=choose_days),
             navigation(),
