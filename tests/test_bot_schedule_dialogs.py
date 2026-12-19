@@ -14,8 +14,7 @@ from i18n import t
 from telegram.api import BackendClient
 from telegram.dialogs.schedule.dialog import ScheduleDialogState
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
-from tests.test_bot_onboarding import teacher_defaults
+from tests.bot_support import BotDriver, teacher_defaults
 
 
 async def _register_teacher(driver: BotDriver, api: BackendClient) -> None:

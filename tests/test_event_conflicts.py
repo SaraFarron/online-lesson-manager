@@ -11,6 +11,7 @@ from backend.events.constants import RecurrenceMode
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.events.range_service import load_raw_occurrences_for_validation
 from backend.exceptions import ValidationError
+from tests.auth_support import bearer_headers
 
 
 async def _register_and_login(
@@ -38,10 +39,6 @@ async def _register_and_login(
     return user_id, login.json()["access_token"]
 
 
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def _teacher_and_students(
     client: AsyncClient,
     suffix: str,
@@ -60,7 +57,7 @@ async def _teacher_and_students(
             "working_days": [1, 2, 3, 4, 5, 6, 7],
             "between_lessons_break": break_minutes,
         },
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert profile.status_code == 201, profile.text
 
@@ -72,7 +69,7 @@ async def _teacher_and_students(
         linked = await client.post(
             "/api/v1/auth/me/teacher",
             json={"teacher_code": f"join-{suffix}"},
-            headers=_headers(student_token),
+            headers=bearer_headers(student_token),
         )
         assert linked.status_code == 200, linked.text
         students.append((student_id, student_token))
@@ -85,7 +82,7 @@ async def test_later_recurrence_conflict_cancellation_and_adjacency(
 ) -> None:
     _, teacher_token, students = await _teacher_and_students(client, "later-conflict")
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     recurring = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -162,7 +159,7 @@ async def test_open_weekly_lesson_validates_before_exclusive_year_boundary(
         client, f"open-boundary-{blocking_date[-2:]}"
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     existing = await client.post(
         "/api/v1/lessons/",
         headers=headers,
@@ -222,7 +219,7 @@ async def test_open_series_applies_daily_and_consecutive_limits_within_year(
         f"open-limit-{existing_time[:2]}",
         break_minutes=break_minutes,
     )
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     profile_update = await client.put(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
         headers=headers,
@@ -263,7 +260,7 @@ async def test_open_series_checks_automatic_break_tail_inside_year(
     _, teacher_token, students = await _teacher_and_students(
         client, "open-break-tail", break_minutes=5
     )
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     existing = await client.post(
         "/api/v1/lessons/",
         headers=headers,
@@ -299,7 +296,7 @@ async def test_finite_recurrence_retains_ten_year_horizon(
     )
     response = await client.post(
         "/api/v1/recurrent-lessons/",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
         json={
             "start": "2026-10-27T09:00:00Z",
             "end": "2026-10-27T09:30:00Z",
@@ -319,7 +316,7 @@ async def test_one_off_write_detects_a_distant_open_ended_occurrence(
 ) -> None:
     _, teacher_token, students = await _teacher_and_students(client, "open-far-write")
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     created = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -372,7 +369,7 @@ async def test_confirmed_finite_break_displaces_distant_open_occurrence(
         client, "open-break-displacement"
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     created = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -430,7 +427,7 @@ async def test_automatic_break_admission_boundaries_and_full_series_horizon(
         client, "auto-break-admission", break_minutes=5
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
 
     first = await client.post(
         "/api/v1/lessons/",
@@ -516,7 +513,7 @@ async def test_vacation_only_overlapping_reserved_break_does_not_block_lesson(
         client, "vacation-auto-break", break_minutes=5
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     vacation = await client.post(
         "/api/v1/vacations/",
         headers=headers,
@@ -548,7 +545,7 @@ async def test_automatic_breaks_are_not_managed_through_break_endpoints(
         client, "auto-break-read-only", break_minutes=5
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     lesson = await client.post(
         "/api/v1/lessons/",
         headers=headers,
@@ -606,7 +603,7 @@ async def test_automatic_breaks_are_not_managed_through_break_endpoints(
         assert response.status_code == 422
         assert response.json()["detail"] == read_only_detail
 
-    student_headers = _headers(students[0][1])
+    student_headers = bearer_headers(students[0][1])
     assert (
         await client.get(f"/api/v1/breaks/{lesson_id}", headers=student_headers)
     ).status_code == 403
@@ -619,11 +616,11 @@ async def test_automatic_breaks_are_not_managed_through_break_endpoints(
     )
     other_teacher_read = await client.get(
         f"/api/v1/breaks/{lesson_id}",
-        headers=_headers(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     other_teacher_delete = await client.delete(
         f"/api/v1/breaks/{lesson_id}",
-        headers=_headers(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     assert other_teacher_read.status_code == 422
     assert other_teacher_read.json()["detail"] == "Break not found"
@@ -642,7 +639,7 @@ async def test_break_preference_updates_apply_only_to_future_lesson_snapshots(
         client, "auto-break-preference-snapshots", break_minutes=5
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     profile_url = f"/api/v1/auth/users/{teacher_id}/teacher-profile"
 
     existing_lesson = await client.post(
@@ -769,7 +766,7 @@ async def test_zero_break_allows_exact_adjacency_and_manual_break_preview_is_saf
         client, "zero-break-admission"
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     lesson = await client.post(
         "/api/v1/lessons/",
         headers=headers,
@@ -794,7 +791,7 @@ async def test_zero_break_allows_exact_adjacency_and_manual_break_preview_is_saf
     break_teacher_id, break_teacher_token, break_students = await _teacher_and_students(
         client, "manual-auto-break", break_minutes=5
     )
-    break_headers = _headers(break_teacher_token)
+    break_headers = bearer_headers(break_teacher_token)
     break_student_id = break_students[0][0]
     break_lesson = await client.post(
         "/api/v1/lessons/",
@@ -843,7 +840,7 @@ async def test_recurring_conflicts_cover_full_horizon_and_reject_self_overlap(
 ) -> None:
     _, teacher_token, students = await _teacher_and_students(client, "long-horizon")
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     long_series = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -949,7 +946,7 @@ async def test_recurring_conflicts_reject_midnight_and_handle_different_interval
 ) -> None:
     _, teacher_token, students = await _teacher_and_students(client, "overnight")
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     overnight = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -998,7 +995,7 @@ async def test_dst_shifted_occurrence_participates_in_conflict_check(
         client, "dst-conflict", "Europe/Berlin", "02:00"
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     recurring = await client.post(
         "/api/v1/recurrent-lessons/",
         headers=headers,
@@ -1033,7 +1030,7 @@ async def test_vacations_block_applicable_one_offs_but_not_recurring_events(
     )
     student_a, student_a_token = students[0]
     student_b, _ = students[1]
-    teacher_headers = _headers(teacher_token)
+    teacher_headers = bearer_headers(teacher_token)
     teacher_vacation = await client.post(
         "/api/v1/vacations/",
         headers=teacher_headers,
@@ -1060,7 +1057,7 @@ async def test_vacations_block_applicable_one_offs_but_not_recurring_events(
 
     student_vacation = await client.post(
         "/api/v1/vacations/",
-        headers=_headers(student_a_token),
+        headers=bearer_headers(student_a_token),
         json={
             "start": "2026-12-02T09:00:00Z",
             "end": "2026-12-02T10:00:00Z",
@@ -1121,8 +1118,8 @@ async def test_student_vacation_may_overlap_teacher_vacation_only(
         client, "vacation-overlap"
     )
     student_id, student_token = students[0]
-    teacher_headers = _headers(teacher_token)
-    student_headers = _headers(student_token)
+    teacher_headers = bearer_headers(teacher_token)
+    student_headers = bearer_headers(student_token)
     teacher_vacation = await client.post(
         "/api/v1/vacations/",
         headers=teacher_headers,
@@ -1178,7 +1175,7 @@ async def test_one_off_break_preview_and_confirmed_update_displace_lessons(
         client, "break-one-off", break_minutes=5
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
 
     lesson = await client.post(
         "/api/v1/lessons/",
@@ -1318,7 +1315,7 @@ async def test_recurring_break_create_and_update_displace_exact_occurrences(
         client, "break-recurring"
     )
     student_id = students[0][0]
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
 
     lesson_series = await client.post(
         "/api/v1/recurrent-lessons/",
@@ -1441,7 +1438,7 @@ async def test_open_ended_weekly_break_create_detail_and_update_round_trip(
     teacher_id, teacher_token, students = await _teacher_and_students(
         client, "open-weekly-break-round-trip"
     )
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     payload = {
         "start": "2026-12-08T13:00:00Z",
         "end": "2026-12-08T13:30:00Z",
@@ -1494,7 +1491,7 @@ async def test_open_ended_weekly_break_displaces_only_before_anniversary(
     teacher_id, teacher_token, students = await _teacher_and_students(
         client, "open-weekly-break-boundary"
     )
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     before_boundary = await client.post(
         "/api/v1/lessons/",
         headers=headers,

@@ -26,7 +26,7 @@ from telegram.api import (
     HomeworkAssignment,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver, rendered_utf16_length
+from tests.bot_support import BotDriver, button_labels, rendered_utf16_length
 
 TEACHER_TELEGRAM_ID = 5_700_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
@@ -754,14 +754,6 @@ async def test_long_assignment_text_paginates_with_feedback_and_edit_in_place(
         await _close_driver(driver, http)
 
 
-def _labels(driver: BotDriver) -> list[str]:
-    return [
-        button.text
-        for row in driver.session.last_message.reply_markup.inline_keyboard
-        for button in row
-    ]
-
-
 async def test_assignment_text_message_is_removed_and_compose_publishes_directly(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -774,7 +766,7 @@ async def test_assignment_text_message_is_removed_and_compose_publishes_directly
         await driver.click(t("bot.home.teacher_homework_button"))
         assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         await driver.click("Alice Learner")
-        assert t("bot.homework.publish_assignment") not in _labels(driver)
+        assert t("bot.homework.publish_assignment") not in button_labels(driver)
 
         blank_message_id = driver.update_id + 1
         await driver.text("   ")
@@ -784,8 +776,8 @@ async def test_assignment_text_message_is_removed_and_compose_publishes_directly
         await driver.text("Read chapter 4")
         assert driver.deleted_message_ids()[-1] == text_message_id
         assert "Read chapter 4" in driver.session.last_message.text
-        assert t("bot.homework.review_button") not in _labels(driver)
-        assert t("bot.homework.publish_assignment") in _labels(driver)
+        assert t("bot.homework.review_button") not in button_labels(driver)
+        assert t("bot.homework.publish_assignment") in button_labels(driver)
 
         await driver.click(t("bot.homework.publish_assignment"))
         assignments = await _student_assignments(api, students[0])
@@ -812,7 +804,7 @@ async def test_assignment_text_delete_failure_warns_and_keeps_draft(
         text = driver.session.last_message.text
         assert "Ввод принят, но Telegram не смог удалить ваше сообщение" in text
         assert "Keep this draft" in text
-        assert t("bot.homework.publish_assignment") in _labels(driver)
+        assert t("bot.homework.publish_assignment") in button_labels(driver)
     finally:
         await _close_driver(driver, http)
 
@@ -877,8 +869,8 @@ async def test_unknown_publish_outcome_blocks_text_edits_on_compose(
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Original text")
         await driver.click(t("bot.homework.publish_assignment"))
-        assert t("bot.homework.publish_retry") in _labels(driver)
-        assert t("bot.common.cancel") not in _labels(driver)
+        assert t("bot.homework.publish_retry") in button_labels(driver)
+        assert t("bot.common.cancel") not in button_labels(driver)
 
         await driver.text("Replacement text")
         assert t("bot.homework.publish_retry_first") in driver.session.last_message.text
@@ -919,7 +911,7 @@ async def test_publish_notice_is_formatted_once_and_cleared_by_later_flows(
         await driver.click(t("bot.home.manage_homework_button"))
         await driver.click("Alice Learner")
         await driver.click(
-            next(label for label in _labels(driver) if "Published once" in label)
+            next(label for label in button_labels(driver) if "Published once" in label)
         )
         await driver.click(t("bot.homework.mark_complete_button"))
         await driver.click(t("bot.homework.back_to_homework"))

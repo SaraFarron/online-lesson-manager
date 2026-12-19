@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator, Generator
 from itertools import count
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -12,6 +13,7 @@ from backend.auth import models as auth_models  # noqa: F401
 from backend.database import get_db
 from backend.events import models as events_models  # noqa: F401
 from backend.homework import models as homework_models  # noqa: F401
+from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.main import app
 from backend.models import Base
 from backend.notifications import models as notifications_models  # noqa: F401
@@ -91,3 +93,13 @@ async def client(
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
+
+
+@pytest.fixture
+def homework_storage(tmp_path: Path) -> Generator[Path]:
+    config = HomeworkConfig(STORAGE_PATH=tmp_path)
+    app.dependency_overrides[get_homework_settings] = lambda: config
+    try:
+        yield tmp_path
+    finally:
+        app.dependency_overrides.pop(get_homework_settings, None)

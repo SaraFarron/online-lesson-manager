@@ -8,7 +8,8 @@ from backend.auth.models import User
 from backend.constants import EventType
 from backend.events import management as management_service
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
-from tests.test_event_management_reads import _headers, _teacher_with_students
+from tests.auth_support import bearer_headers
+from tests.event_support import teacher_with_students
 
 NOW = datetime(2030, 1, 10, 12, 0, tzinfo=UTC)
 
@@ -55,7 +56,7 @@ def _series(
 async def test_upcoming_orders_one_offs_and_series_by_next_occurrence(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    teacher_id, _token, student_a, _student_b = await _teacher_with_students(client)
+    teacher_id, _token, student_a, _student_b = await teacher_with_students(client)
     teacher = await db_session.get(User, UUID(teacher_id))
     assert teacher is not None
     teacher_uuid = teacher.id
@@ -179,7 +180,7 @@ async def test_upcoming_orders_one_offs_and_series_by_next_occurrence(
 async def test_upcoming_routes_scope_by_role_and_vacation_visibility(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    teacher_id, teacher_token, student_a, student_b = await _teacher_with_students(
+    teacher_id, teacher_token, student_a, student_b = await teacher_with_students(
         client
     )
     teacher_uuid = UUID(teacher_id)
@@ -210,7 +211,7 @@ async def test_upcoming_routes_scope_by_role_and_vacation_visibility(
     await db_session.commit()
 
     teacher_page = await client.get(
-        "/api/v1/lessons/upcoming", headers=_headers(teacher_token)
+        "/api/v1/lessons/upcoming", headers=bearer_headers(teacher_token)
     )
     assert teacher_page.status_code == 200, teacher_page.text
     assert [item["id"] for item in teacher_page.json()["items"]] == [
@@ -224,12 +225,12 @@ async def test_upcoming_routes_scope_by_role_and_vacation_visibility(
     filtered = await client.get(
         "/api/v1/lessons/upcoming",
         params={"subject_id": str(student_b_id)},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert [item["id"] for item in filtered.json()["items"]] == [str(other.id)]
 
     student_page = await client.get(
-        "/api/v1/lessons/upcoming", headers=_headers(student_a[1])
+        "/api/v1/lessons/upcoming", headers=bearer_headers(student_a[1])
     )
     assert student_page.status_code == 200, student_page.text
     assert [item["id"] for item in student_page.json()["items"]] == [
@@ -241,17 +242,17 @@ async def test_upcoming_routes_scope_by_role_and_vacation_visibility(
     forbidden = await client.get(
         "/api/v1/lessons/upcoming",
         params={"subject_id": str(student_b_id)},
-        headers=_headers(student_a[1]),
+        headers=bearer_headers(student_a[1]),
     )
     assert forbidden.status_code == 403
 
     break_page = await client.get(
-        "/api/v1/breaks/upcoming", headers=_headers(teacher_token)
+        "/api/v1/breaks/upcoming", headers=bearer_headers(teacher_token)
     )
     assert break_page.status_code == 200, break_page.text
     assert [item["id"] for item in break_page.json()["items"]] == [str(manual_break.id)]
     student_breaks = await client.get(
-        "/api/v1/breaks/upcoming", headers=_headers(student_a[1])
+        "/api/v1/breaks/upcoming", headers=bearer_headers(student_a[1])
     )
     assert student_breaks.status_code == 403
 
@@ -262,7 +263,7 @@ async def test_upcoming_routes_scope_by_role_and_vacation_visibility(
 async def test_upcoming_vacations_hide_finished_and_keep_role_scope(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    teacher_id, teacher_token, student_a, student_b = await _teacher_with_students(
+    teacher_id, teacher_token, student_a, student_b = await teacher_with_students(
         client
     )
     teacher_uuid = UUID(teacher_id)
@@ -307,7 +308,7 @@ async def test_upcoming_vacations_hide_finished_and_keep_role_scope(
     await db_session.commit()
 
     teacher_page = await client.get(
-        "/api/v1/vacations/upcoming", headers=_headers(teacher_token)
+        "/api/v1/vacations/upcoming", headers=bearer_headers(teacher_token)
     )
     assert teacher_page.status_code == 200, teacher_page.text
     assert [item["id"] for item in teacher_page.json()["items"]] == [
@@ -320,7 +321,7 @@ async def test_upcoming_vacations_hide_finished_and_keep_role_scope(
     paged = await client.get(
         "/api/v1/vacations/upcoming",
         params={"skip": 1, "limit": 1},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert [item["id"] for item in paged.json()["items"]] == [str(personal.id)]
     assert paged.json()["total"] == 3
@@ -328,12 +329,12 @@ async def test_upcoming_vacations_hide_finished_and_keep_role_scope(
     filtered = await client.get(
         "/api/v1/vacations/upcoming",
         params={"subject_id": str(student_b_id)},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert [item["id"] for item in filtered.json()["items"]] == [str(future.id)]
 
     student_page = await client.get(
-        "/api/v1/vacations/upcoming", headers=_headers(student_a[1])
+        "/api/v1/vacations/upcoming", headers=bearer_headers(student_a[1])
     )
     assert student_page.status_code == 200, student_page.text
     assert [item["id"] for item in student_page.json()["items"]] == [str(ongoing.id)]
@@ -341,15 +342,17 @@ async def test_upcoming_vacations_hide_finished_and_keep_role_scope(
     forbidden = await client.get(
         "/api/v1/vacations/upcoming",
         params={"subject_id": str(student_b_id)},
-        headers=_headers(student_a[1]),
+        headers=bearer_headers(student_a[1]),
     )
     assert forbidden.status_code == 403
 
-    full_list = await client.get("/api/v1/vacations/", headers=_headers(teacher_token))
+    full_list = await client.get(
+        "/api/v1/vacations/", headers=bearer_headers(teacher_token)
+    )
     assert full_list.json()["total"] == 5
 
     detail = await client.get(
-        f"/api/v1/vacations/{finished.id}", headers=_headers(teacher_token)
+        f"/api/v1/vacations/{finished.id}", headers=bearer_headers(teacher_token)
     )
     assert detail.status_code == 200
 

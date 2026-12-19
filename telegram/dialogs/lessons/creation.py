@@ -32,7 +32,7 @@ from telegram.shared.date_cleanup import (
     delete_accepted_date_message,
     delete_accepted_input_message,
 )
-from telegram.shared.feedback import feedback_block
+from telegram.shared.feedback import feedback_block, input_error
 from telegram.shared.inputs import (
     WEEKDAY_CHOICES,
     ParsedScheduleDate,
@@ -44,7 +44,7 @@ from telegram.shared.inputs import (
     format_schedule_date_confirmation,
     next_weekday_strictly_after,
     parse_integer,
-    parse_schedule_date,
+    parse_local_date,
     parse_schedule_time,
 )
 from telegram.shared.pagination import page_count, page_label
@@ -574,7 +574,7 @@ async def start_date_input(
     value: str,
 ) -> None:
     try:
-        parsed = _parse_local_date(manager, value)
+        parsed = parse_local_date(manager, value)
     except (OverflowError, ValueError) as exc:
         manager.dialog_data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -764,7 +764,7 @@ async def cutoff_date_input(
     if message.from_user is None:
         raise ValueError("Series end date requires a private chat")
     try:
-        parsed = _parse_local_date(manager, value)
+        parsed = parse_local_date(manager, value)
         if parsed.value < date.fromisoformat(manager.dialog_data["start_date"]):
             raise ValueError(t("bot.lessons.series_end_before_first_lesson"))
     except ValueError as exc:
@@ -1102,22 +1102,6 @@ async def return_home(
     await manager.done(show_mode=ShowMode.EDIT)
 
 
-async def _date_input_error(
-    _message: Message,
-    _widget: ManagedTextInput[str],
-    manager: DialogManager,
-    error: ValueError,
-) -> None:
-    manager.dialog_data["error"] = str(error)
-    manager.show_mode = ShowMode.EDIT
-
-
-def _parse_local_date(manager: DialogManager, value: str) -> ParsedScheduleDate:
-    timezone = ZoneInfo(manager.dialog_data["viewer_timezone"])
-    today = datetime.now(timezone).date()
-    return parse_schedule_date(value, today)
-
-
 def _resolution(data: dict[str, Any]) -> LocalIntervalResolution:
     return LocalIntervalResolution.model_validate(data)
 
@@ -1231,9 +1215,7 @@ def build_lesson_dialog() -> Dialog:
                     "bot.lessons.start_date_window", "feedback", "duration_summary"
                 )
             ),
-            TextInput(
-                "start_date", on_success=start_date_input, on_error=_date_input_error
-            ),
+            TextInput("start_date", on_success=start_date_input, on_error=input_error),
             Button(
                 Const(t("bot.lessons.edit_duration_button")),
                 id="edit_duration",
@@ -1314,9 +1296,7 @@ def build_lesson_dialog() -> Dialog:
         ),
         Window(
             Format(template("bot.lessons.manual_start_window", "feedback")),
-            TextInput(
-                "start_time", on_success=start_time_input, on_error=_date_input_error
-            ),
+            TextInput("start_time", on_success=start_time_input, on_error=input_error),
             Button(
                 Const(t("bot.lessons.back_to_times_button")),
                 id="slots",
@@ -1333,7 +1313,7 @@ def build_lesson_dialog() -> Dialog:
         Window(
             Format(template("bot.lessons.cutoff_date_window", "feedback")),
             TextInput(
-                "cutoff_date", on_success=cutoff_date_input, on_error=_date_input_error
+                "cutoff_date", on_success=cutoff_date_input, on_error=input_error
             ),
             Button(
                 Const(t("bot.lessons.change_start_button")),

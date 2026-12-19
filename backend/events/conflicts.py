@@ -82,17 +82,16 @@ async def validate_schedule_change(
         canceled_starts=canceled_starts,
         post_break_minutes=post_break_minutes,
     )
-    candidate_lessons = candidate_occurrences
     candidate_breaks = (
         [
             automatic_break
-            for occurrence in candidate_lessons
+            for occurrence in candidate_occurrences
             if (automatic_break := derive_automatic_break(occurrence)) is not None
         ]
         if event_type == EventType.LESSON
         else []
     )
-    candidate_reservations = [*candidate_lessons, *candidate_breaks]
+    candidate_reservations = [*candidate_occurrences, *candidate_breaks]
     candidate_count += len(candidate_breaks)
     if candidate_count > MAX_OCCURRENCES_PER_QUERY:
         raise ValidationError(
@@ -112,7 +111,7 @@ async def validate_schedule_change(
     ):
         policy_timezone = recurrence_timezone
     policy_range = (
-        lesson_policy_range(candidate_lessons, policy_timezone)
+        lesson_policy_range(candidate_occurrences, policy_timezone)
         if event_type == EventType.LESSON
         and lesson_preferences is not None
         and policy_timezone is not None
@@ -150,7 +149,7 @@ async def validate_schedule_change(
         data,
         teacher_id,
         event_type,
-        candidate_lessons,
+        candidate_occurrences,
         candidate_breaks,
         existing,
         lesson_preferences=lesson_preferences,

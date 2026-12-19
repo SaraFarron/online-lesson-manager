@@ -23,8 +23,8 @@ from telegram.api import (
     StudentRemovalConfirmRequest,
 )
 from telegram.runtime import build_dispatcher
-from telegram.shared.inputs import format_compact_schedule_date
-from tests.bot_support import BotDriver
+from telegram.shared.inputs import format_human_date
+from tests.bot_support import BotDriver, button_labels
 
 TEACHER_TELEGRAM_ID = 5_810_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
@@ -137,14 +137,6 @@ async def _close(
         await client.aclose()
 
 
-def _button_labels(driver: BotDriver) -> list[str]:
-    assert driver.session.last_message is not None
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
-
-
-@pytest.mark.asyncio
 async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_student(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -157,7 +149,9 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
     _teacher, student, relationship = await _seed_teacher_student(db_session)
     snapshot_line = t(
         "bot.schedule.snapshot_status",
-        date=format_compact_schedule_date(SCHEDULE_DATE, reference_date=SCHEDULE_DATE),
+        date=format_human_date(
+            SCHEDULE_DATE, reference_date=SCHEDULE_DATE, short_month=True, weekday=True
+        ),
         time="12:00",
         timezone="UTC",
     )
@@ -202,7 +196,7 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         assert t("bot.home.offline_window", feedback="") in (
             teacher_driver.session.last_message.text
         )
-        assert set(_button_labels(teacher_driver)) == {
+        assert set(button_labels(teacher_driver)) == {
             t("bot.home.today_button"),
             t("bot.home.week_button"),
         }
@@ -214,8 +208,8 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         assert "12:00" in cached_teacher
         assert t("bot.schedule.now") not in cached_teacher
         week_start = SCHEDULE_DATE - timedelta(days=SCHEDULE_DATE.weekday())
-        expected_week = format_compact_schedule_date(
-            week_start, reference_date=SCHEDULE_DATE
+        expected_week = format_human_date(
+            week_start, reference_date=SCHEDULE_DATE, short_month=True, weekday=True
         )
         assert t("bot.schedule.week_title", date=expected_week) in cached_teacher
 
@@ -223,7 +217,7 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         assert t("bot.home.offline_window", feedback="") in (
             student_driver.session.last_message.text
         )
-        assert set(_button_labels(student_driver)) == {
+        assert set(button_labels(student_driver)) == {
             t("bot.home.today_button"),
             t("bot.home.week_button"),
         }
@@ -288,7 +282,6 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
     assert teacher_api.offline_schedule_identity(TEACHER_TELEGRAM_ID) is not None
 
 
-@pytest.mark.asyncio
 async def test_live_account_revalidation_replaces_timezone_and_role_identity(
     client: httpx.AsyncClient,
     db_session: AsyncSession,

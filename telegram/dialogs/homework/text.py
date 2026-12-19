@@ -5,6 +5,7 @@ from typing import Any
 from aiogram_dialog import DialogManager, ShowMode
 
 from i18n import t
+from telegram.shared.utf16 import split_utf16
 
 MAX_HOMEWORK_TEXT_PAGE_UNITS = 1300
 
@@ -27,7 +28,7 @@ def homework_text_page(
     source = text or t("bot.homework.text_empty")
     if max_units < 2:
         raise ValueError("Text page size must fit a UTF-16 surrogate pair")
-    pages = _split_utf16(source, max_units)
+    pages = split_utf16(source, max_units)
     index = min(max(page_index, 0), len(pages) - 1)
     heading = (
         t(
@@ -45,22 +46,6 @@ def homework_text_page(
         has_previous=index > 0,
         has_next=index + 1 < len(pages),
     )
-
-
-def _split_utf16(text: str, max_units: int) -> list[str]:
-    pages: list[str] = []
-    current: list[str] = []
-    current_units = 0
-    for character in text:
-        units = 2 if ord(character) > 0xFFFF else 1
-        if current and current_units + units > max_units:
-            pages.append("".join(current))
-            current = []
-            current_units = 0
-        current.append(character)
-        current_units += units
-    pages.append("".join(current))
-    return pages
 
 
 async def change_homework_text_page(

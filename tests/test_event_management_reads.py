@@ -8,69 +8,14 @@ from backend.constants import EventType
 from backend.events.constants import RecurrenceMode
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.events.revisions import build_event_revision
-
-
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-async def _register_and_login(
-    client: AsyncClient, email: str, role: str, full_name: str
-) -> tuple[str, str]:
-    registration = await client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": email,
-            "password": "password123",
-            "role": role,
-            "full_name": full_name,
-            "timezone": "UTC",
-        },
-    )
-    assert registration.status_code == 201, registration.text
-    login = await client.post(
-        "/api/v1/auth/login",
-        data={"username": email, "password": "password123"},
-    )
-    assert login.status_code == 200, login.text
-    return registration.json()["id"], login.json()["access_token"]
-
-
-async def _teacher_with_students(
-    client: AsyncClient,
-) -> tuple[str, str, tuple[str, str], tuple[str, str]]:
-    teacher_id, teacher_token = await _register_and_login(
-        client, "management-teacher@test.com", "TEACHER", "Teacher"
-    )
-    profile = await client.post(
-        f"/api/v1/auth/users/{teacher_id}/teacher-profile",
-        headers=_headers(teacher_token),
-        json={"code": "t_MGMT01"},
-    )
-    assert profile.status_code == 201, profile.text
-
-    students: list[tuple[str, str]] = []
-    for letter in ("a", "b"):
-        student_id, student_token = await _register_and_login(
-            client,
-            f"management-student-{letter}@test.com",
-            "STUDENT",
-            f"Student {letter.upper()}",
-        )
-        linked = await client.post(
-            "/api/v1/auth/me/teacher",
-            headers=_headers(student_token),
-            json={"teacher_code": "t_MGMT01"},
-        )
-        assert linked.status_code == 200, linked.text
-        students.append((student_id, student_token))
-    return teacher_id, teacher_token, students[0], students[1]
+from tests.auth_support import bearer_headers
+from tests.event_support import register_and_login, teacher_with_students
 
 
 async def test_management_reads_include_hidden_and_cancelled_events_without_leaks(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    teacher_id, teacher_token, student_a, student_b = await _teacher_with_students(
+    teacher_id, teacher_token, student_a, student_b = await teacher_with_students(
         client
     )
     teacher_uuid = UUID(teacher_id)
@@ -164,12 +109,12 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     first_page = await client.get(
         "/api/v1/lessons/",
         params={"subject_id": str(student_a_id), "skip": 0, "limit": 1},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     second_page = await client.get(
         "/api/v1/lessons/",
         params={"subject_id": str(student_a_id), "skip": 1, "limit": 1},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert first_page.status_code == second_page.status_code == 200
     assert first_page.json()["total"] == second_page.json()["total"] == 2
@@ -179,27 +124,27 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     assert second_page.json()["items"][0]["visibility_status"] == "visible"
 
     vacation_read = await client.get(
-        f"/api/v1/vacations/{vacation.id}", headers=_headers(teacher_token)
+        f"/api/v1/vacations/{vacation.id}", headers=bearer_headers(teacher_token)
     )
     assert vacation_read.status_code == 200, vacation_read.text
     assert vacation_read.json()["visibility_status"] == "not_applicable"
     vacation_list = await client.get(
         "/api/v1/vacations/",
         params={"subject_id": str(student_a_id)},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert vacation_list.status_code == 200, vacation_list.text
     assert vacation_list.json()["total"] == 2
     assert vacation.id in {UUID(item["id"]) for item in vacation_list.json()["items"]}
 
     break_read = await client.get(
-        f"/api/v1/breaks/{manual_break.id}", headers=_headers(teacher_token)
+        f"/api/v1/breaks/{manual_break.id}", headers=bearer_headers(teacher_token)
     )
     assert break_read.status_code == 200, break_read.text
     assert break_read.json()["event_type"] == "BREAK"
     recurrent_break_read = await client.get(
         f"/api/v1/recurrent-breaks/{recurrent_break.id}",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert recurrent_break_read.status_code == 200, recurrent_break_read.text
     assert recurrent_break_read.json()["is_recurrent"] is True
@@ -208,7 +153,7 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     cancelled_read = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
         params={"occurrence_start": "2026-12-08T09:00:00Z"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert cancelled_read.status_code == 200, cancelled_read.text
     cancelled_detail = cancelled_read.json()
@@ -227,14 +172,14 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     off_grid_occurrence = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
         params={"occurrence_start": "2026-12-08T09:30:00Z"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert off_grid_occurrence.status_code == 422
 
     hidden_occurrence_read = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
         params={"occurrence_start": "2026-12-15T09:00:00Z"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert hidden_occurrence_read.status_code == 200, hidden_occurrence_read.text
     assert (
@@ -244,7 +189,7 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     recurrent_list = await client.get(
         "/api/v1/recurrent-lessons/",
         params={"subject_id": str(student_a_id)},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert recurrent_list.status_code == 200, recurrent_list.text
     assert recurrent_list.json()["items"][0]["cancelled_occurrences"] == 1
@@ -253,28 +198,28 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
     await db_session.commit()
     changed_revision = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert changed_revision.status_code == 200, changed_revision.text
     assert changed_revision.json()["revision"] != original_revision
 
     student_cross_read = await client.get(
         f"/api/v1/lessons/{other_student_lesson.id}",
-        headers=_headers(student_a[1]),
+        headers=bearer_headers(student_a[1]),
     )
     assert student_cross_read.status_code == 403
     type_confused_read = await client.get(
-        f"/api/v1/breaks/{hidden_lesson.id}", headers=_headers(teacher_token)
+        f"/api/v1/breaks/{hidden_lesson.id}", headers=bearer_headers(teacher_token)
     )
     assert type_confused_read.status_code == 422
     student_break_list = await client.get(
-        "/api/v1/breaks/", headers=_headers(student_a[1])
+        "/api/v1/breaks/", headers=bearer_headers(student_a[1])
     )
     assert student_break_list.status_code == 403
     student_subject_filter = await client.get(
         "/api/v1/lessons/",
         params={"subject_id": str(student_b_id)},
-        headers=_headers(student_a[1]),
+        headers=bearer_headers(student_a[1]),
     )
     assert student_subject_filter.status_code == 403
 
@@ -282,10 +227,10 @@ async def test_management_reads_include_hidden_and_cancelled_events_without_leak
 async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezone(
     client: AsyncClient,
 ) -> None:
-    teacher_id, teacher_token, student, _ = await _teacher_with_students(client)
+    teacher_id, teacher_token, student, _ = await teacher_with_students(client)
     profile_update = await client.put(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
         json={
             "work_start": "08:00",
             "work_end": "17:00",
@@ -297,7 +242,7 @@ async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezo
     assert profile_update.status_code == 200, profile_update.text
 
     context = await client.get(
-        "/api/v1/auth/me/teacher-context", headers=_headers(student[1])
+        "/api/v1/auth/me/teacher-context", headers=bearer_headers(student[1])
     )
     assert context.status_code == 200, context.text
     assert context.json() == {
@@ -310,26 +255,26 @@ async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezo
     }
     owner_only_profile = await client.get(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
     )
     assert owner_only_profile.status_code == 403
     forbidden_profile_update = await client.put(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
         json={"between_lessons_break": 0},
     )
     assert forbidden_profile_update.status_code == 403
 
     timezone_update = await client.patch(
         "/api/v1/auth/me",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
         json={"timezone": "America/New_York"},
     )
     assert timezone_update.status_code == 200, timezone_update.text
 
     gap = await client.post(
         "/api/v1/events/resolve-local-time",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
         json={
             "start": "2026-03-08T02:30:00",
             "end": "2026-03-08T04:30:00",
@@ -345,7 +290,7 @@ async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezo
 
     fold = await client.post(
         "/api/v1/events/resolve-local-time",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
         json={
             "start": "2026-11-01T01:30:00",
             "end": "2026-11-01T02:30:00",
@@ -357,7 +302,7 @@ async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezo
 
     offset_input = await client.post(
         "/api/v1/events/resolve-local-time",
-        headers=_headers(student[1]),
+        headers=bearer_headers(student[1]),
         json={
             "start": "2026-11-01T01:30:00-04:00",
             "end": "2026-11-01T02:30:00-05:00",
@@ -369,7 +314,7 @@ async def test_teacher_context_is_minimal_and_local_resolution_uses_saved_timezo
 async def test_open_ended_management_reads_and_inspects_distant_occurrences(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    teacher_id, teacher_token, student, _ = await _teacher_with_students(client)
+    teacher_id, teacher_token, student, _ = await teacher_with_students(client)
     anchor = datetime(2000, 1, 1, 9)
     distant_start = anchor + timedelta(weeks=2087)
     series = RecurrentEvent(
@@ -388,7 +333,7 @@ async def test_open_ended_management_reads_and_inspects_distant_occurrences(
 
     detail = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert detail.status_code == 200, detail.text
     assert detail.json()["interval_end"] is None
@@ -403,7 +348,7 @@ async def test_open_ended_management_reads_and_inspects_distant_occurrences(
     inspected = await client.get(
         f"/api/v1/recurrent-lessons/{series.id}",
         params={"occurrence_start": distant_start.isoformat() + "Z"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert inspected.status_code == 200, inspected.text
     assert inspected.json()["interval_end"] is None
@@ -417,11 +362,13 @@ async def test_open_ended_management_reads_and_inspects_distant_occurrences(
 async def test_unrelated_teacher_management_lists_are_empty(
     client: AsyncClient,
 ) -> None:
-    _, _, _, _ = await _teacher_with_students(client)
-    _, unrelated_token = await _register_and_login(
+    _, _, _, _ = await teacher_with_students(client)
+    _, unrelated_token = await register_and_login(
         client, "management-unrelated@test.com", "TEACHER", "Unrelated"
     )
-    response = await client.get("/api/v1/lessons/", headers=_headers(unrelated_token))
+    response = await client.get(
+        "/api/v1/lessons/", headers=bearer_headers(unrelated_token)
+    )
     assert response.status_code == 200, response.text
     assert response.json() == {"items": [], "total": 0}
 
@@ -429,10 +376,10 @@ async def test_unrelated_teacher_management_lists_are_empty(
 async def test_unlinked_student_cannot_read_teacher_booking_context(
     client: AsyncClient,
 ) -> None:
-    _, student_token = await _register_and_login(
+    _, student_token = await register_and_login(
         client, "management-unlinked@test.com", "STUDENT", "Unlinked"
     )
     response = await client.get(
-        "/api/v1/auth/me/teacher-context", headers=_headers(student_token)
+        "/api/v1/auth/me/teacher-context", headers=bearer_headers(student_token)
     )
     assert response.status_code == 400

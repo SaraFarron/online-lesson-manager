@@ -11,7 +11,7 @@ from backend.constants import EventType
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
-from tests.test_event_management_reads import _headers
+from tests.auth_support import bearer_headers
 
 MONDAY = date(2030, 1, 7)
 SLOTS_URL = "/api/v1/events/available-start-times"
@@ -79,7 +79,7 @@ class World:
         return await self._client.get(
             url,
             params={"date": MONDAY.isoformat(), **params},
-            headers=_headers(token),
+            headers=bearer_headers(token),
         )
 
     _client: AsyncClient
@@ -98,7 +98,7 @@ async def _world(
     teacher = await _register(client, "avail-teacher@test.com", "TEACHER", "UTC")
     created = await client.post(
         f"/api/v1/auth/users/{teacher[0]}/teacher-profile",
-        headers=_headers(teacher[1]),
+        headers=bearer_headers(teacher[1]),
         json={"code": "t_AVAIL1"},
     )
     assert created.status_code == 201, created.text
@@ -109,7 +109,7 @@ async def _world(
         )
         linked = await client.post(
             "/api/v1/auth/me/teacher",
-            headers=_headers(student[1]),
+            headers=bearer_headers(student[1]),
             json={"teacher_code": "t_AVAIL1"},
         )
         assert linked.status_code == 200, linked.text
@@ -483,7 +483,7 @@ async def test_offered_lesson_slots_match_the_create_endpoint(
             start = datetime.combine(MONDAY, time.fromisoformat(probe), tzinfo=UTC)
             created = await client.post(
                 "/api/v1/lessons/",
-                headers=_headers(world.teacher_token),
+                headers=bearer_headers(world.teacher_token),
                 json={"start": start.isoformat(), "user_id": str(world.b_id)},
             )
             accepted = created.status_code == 201
@@ -493,7 +493,7 @@ async def test_offered_lesson_slots_match_the_create_endpoint(
             if accepted:
                 deleted = await client.delete(
                     f"/api/v1/lessons/{created.json()['id']}",
-                    headers=_headers(world.teacher_token),
+                    headers=bearer_headers(world.teacher_token),
                 )
                 assert deleted.status_code == 204
 
@@ -518,14 +518,14 @@ async def test_student_offered_slots_are_accepted_by_student_create(
         start = datetime.combine(MONDAY, time.fromisoformat(probe), tzinfo=UTC)
         created = await client.post(
             "/api/v1/lessons/",
-            headers=_headers(world.a_token),
+            headers=bearer_headers(world.a_token),
             json={"start": start.isoformat(), "user_id": str(world.a_id)},
         )
         assert (created.status_code == 201) == (probe in offered), probe
         if created.status_code == 201:
             await client.delete(
                 f"/api/v1/lessons/{created.json()['id']}",
-                headers=_headers(world.a_token),
+                headers=bearer_headers(world.a_token),
             )
 
 
@@ -602,7 +602,7 @@ async def test_offered_break_pairs_create_without_displacement_preview(
         for end_text in (ends[0], ends[-1]):
             created = await client.post(
                 "/api/v1/breaks/",
-                headers=_headers(world.teacher_token),
+                headers=bearer_headers(world.teacher_token),
                 json={
                     "start": f"2030-01-07T{start_text}:00Z",
                     "end": f"2030-01-07T{end_text}:00Z",
@@ -613,13 +613,13 @@ async def test_offered_break_pairs_create_without_displacement_preview(
             assert created.status_code == 201, (start_text, end_text, created.text)
             deleted = await client.delete(
                 f"/api/v1/breaks/{created.json()['id']}",
-                headers=_headers(world.teacher_token),
+                headers=bearer_headers(world.teacher_token),
             )
             assert deleted.status_code == 204, deleted.text
     # A rejected start would have produced a displacement preview on write.
     overlapping = await client.post(
         "/api/v1/breaks/",
-        headers=_headers(world.teacher_token),
+        headers=bearer_headers(world.teacher_token),
         json={
             "start": "2030-01-07T11:30:00Z",
             "end": "2030-01-07T11:45:00Z",

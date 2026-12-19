@@ -41,7 +41,7 @@ from telegram.dialogs.homework.text import (
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import delete_accepted_input_message
 from telegram.shared.feedback import feedback_block
-from telegram.shared.inputs import format_compact_schedule_date
+from telegram.shared.inputs import format_human_date
 from telegram.shared.pagination import page_count, page_label
 
 STUDENT_PAGE_SIZE = 20
@@ -383,8 +383,12 @@ async def _load_lesson_options(
     week_end = week_start + timedelta(days=6)
     fallback_week_label = t(
         "bot.homework.lesson_week_range",
-        start=format_compact_schedule_date(week_start, reference_date=reference_date),
-        end=format_compact_schedule_date(week_end, reference_date=reference_date),
+        start=format_human_date(
+            week_start, reference_date=reference_date, short_month=True, weekday=True
+        ),
+        end=format_human_date(
+            week_end, reference_date=reference_date, short_month=True, weekday=True
+        ),
     )
     try:
         client = backend(manager)
@@ -429,8 +433,11 @@ async def _load_lesson_options(
                     "label": escape(
                         t(
                             "bot.homework.lesson_option_label",
-                            date=format_compact_schedule_date(
-                                local_start.date(), reference_date=reference_date
+                            date=format_human_date(
+                                local_start.date(),
+                                reference_date=reference_date,
+                                short_month=True,
+                                weekday=True,
                             ),
                             time=f"{local_start.hour}:{local_start.minute:02d}",
                             kind=kind_label,
@@ -447,11 +454,17 @@ async def _load_lesson_options(
         lesson_week=requested_date.isoformat(),
         lesson_week_label=t(
             "bot.homework.lesson_week_range",
-            start=format_compact_schedule_date(
-                schedule.days[0].date, reference_date=reference_date
+            start=format_human_date(
+                schedule.days[0].date,
+                reference_date=reference_date,
+                short_month=True,
+                weekday=True,
             ),
-            end=format_compact_schedule_date(
-                schedule.days[-1].date, reference_date=reference_date
+            end=format_human_date(
+                schedule.days[-1].date,
+                reference_date=reference_date,
+                short_month=True,
+                weekday=True,
             ),
         ),
         lesson_error="",

@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from backend.auth.models import User
-from backend.auth.utils import create_access_token
 from backend.models import Base
 from backend.notifications.broadcasts import (
     preview_teacher_broadcast,
@@ -28,6 +27,7 @@ from backend.notifications.schemas import (
     TeacherBroadcastPublishRequest,
 )
 from backend.notifications.service import acknowledge_intent, claim_pending_intents
+from tests.auth_support import auth_headers
 
 BROADCAST_ROOT = "/api/v1/notifications/broadcasts"
 
@@ -54,11 +54,6 @@ async def _user(
     session.add(user)
     await session.commit()
     return user
-
-
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _idempotency(operation_key: UUID) -> dict[str, str]:
@@ -104,7 +99,7 @@ async def test_preview_counts_routable_students_without_creating_a_broadcast(
 
     response = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": "Tomorrow's lesson is moved."},
     )
 
@@ -133,13 +128,13 @@ async def test_publish_queues_one_intent_per_student_and_reconciles_retries(
     text = "Please check this: <math & science>"
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     assert preview.status_code == 200, preview.text
     operation_key = uuid4()
     request = {"text": text, "preview_token": preview.json()["preview_token"]}
-    headers = {**_auth(teacher), **_idempotency(operation_key)}
+    headers = {**auth_headers(teacher), **_idempotency(operation_key)}
 
     published = await client.post(
         BROADCAST_ROOT,
@@ -170,7 +165,7 @@ async def test_publish_queues_one_intent_per_student_and_reconciles_retries(
     retried = await client.post(BROADCAST_ROOT, headers=headers, json=request)
     reconciled = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
 
     assert retried.status_code == 202
@@ -195,12 +190,12 @@ async def test_publish_queues_one_intent_per_student_and_reconciles_retries(
 
     fresh_preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     second_publication = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={"text": text, "preview_token": fresh_preview.json()["preview_token"]},
     )
     assert second_publication.status_code == 202
@@ -239,13 +234,13 @@ async def test_publish_fans_out_across_roster_pages(
     text = "Roster-wide message"
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={"text": text, "preview_token": preview.json()["preview_token"]},
     )
 
@@ -270,7 +265,7 @@ async def test_publish_rejects_changed_text_and_roster(
 ) -> None:
     teacher = await _user(db_session, "TEACHER")
     await _user(db_session, "STUDENT", teacher_id=teacher.id, chat_id=123)
-    headers = _auth(teacher)
+    headers = auth_headers(teacher)
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
         headers=headers,
@@ -308,7 +303,7 @@ async def test_preview_rejects_blank_and_overlong_messages(
     for text in (" \n ", "x" * 4097):
         response = await client.post(
             f"{BROADCAST_ROOT}/preview",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
             json={"text": text},
         )
         assert response.status_code == 422
@@ -323,26 +318,26 @@ async def test_student_cannot_preview_and_teacher_cannot_read_other_publication(
     student = await _user(db_session, "STUDENT", teacher_id=teacher.id)
     forbidden = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Not allowed"},
     )
     assert forbidden.status_code == 403
     forbidden_publish = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(student), **_idempotency(uuid4())},
+        headers={**auth_headers(student), **_idempotency(uuid4())},
         json={"text": "Not allowed", "preview_token": "not-a-preview"},
     )
     assert forbidden_publish.status_code == 403
 
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": "Private message"},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={
             "text": "Private message",
             "preview_token": preview.json()["preview_token"],
@@ -352,12 +347,12 @@ async def test_student_cannot_preview_and_teacher_cannot_read_other_publication(
 
     not_found = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}",
-        headers=_auth(other_teacher),
+        headers=auth_headers(other_teacher),
     )
     assert not_found.status_code == 404
     results_not_found = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results",
-        headers=_auth(other_teacher),
+        headers=auth_headers(other_teacher),
     )
     assert results_not_found.status_code == 404
 
@@ -383,13 +378,13 @@ async def test_broadcast_results_aggregate_delivery_states_and_paginate(
     text = "Result status test"
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={"text": text, "preview_token": preview.json()["preview_token"]},
     )
     assert published.status_code == 202, published.text
@@ -422,7 +417,7 @@ async def test_broadcast_results_aggregate_delivery_states_and_paginate(
 
     response = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results?skip=2&limit=3",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
 
     assert response.status_code == 200, response.text
@@ -452,7 +447,7 @@ async def test_broadcast_results_aggregate_delivery_states_and_paginate(
 
     invalid_limit = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results?limit=101",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert invalid_limit.status_code == 422
 
@@ -464,13 +459,13 @@ async def test_empty_broadcast_has_zero_results(
     teacher = await _user(db_session, "TEACHER")
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": "No recipients"},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={
             "text": "No recipients",
             "preview_token": preview.json()["preview_token"],
@@ -480,7 +475,7 @@ async def test_empty_broadcast_has_zero_results(
 
     results = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
 
     assert results.status_code == 200, results.text
@@ -513,13 +508,13 @@ async def test_delivery_acknowledgements_appear_in_broadcast_results(
     text = "Delivery outcomes"
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={"text": text, "preview_token": preview.json()["preview_token"]},
     )
     assert published.status_code == 202
@@ -548,7 +543,7 @@ async def test_delivery_acknowledgements_appear_in_broadcast_results(
 
     results = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
 
     assert results.status_code == 200, results.text
@@ -577,13 +572,13 @@ async def test_claim_revalidates_link_and_builds_the_teacher_message(
     text = "Please check: <math & science>"
     preview = await client.post(
         f"{BROADCAST_ROOT}/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     operation_key = uuid4()
     published = await client.post(
         BROADCAST_ROOT,
-        headers={**_auth(teacher), **_idempotency(operation_key)},
+        headers={**auth_headers(teacher), **_idempotency(operation_key)},
         json={
             "text": text,
             "preview_token": preview.json()["preview_token"],
@@ -609,7 +604,7 @@ async def test_claim_revalidates_link_and_builds_the_teacher_message(
     assert suppressed.state == NotificationState.SUPPRESSED
     results = await client.get(
         f"{BROADCAST_ROOT}/operations/{operation_key}/results",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert results.status_code == 200, results.text
     assert results.json()["counts"]["pending"] == 1

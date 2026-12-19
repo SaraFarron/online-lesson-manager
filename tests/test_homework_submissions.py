@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -14,8 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.activity.constants import StudentActionType
 from backend.activity.models import StudentAction
 from backend.auth.models import StudentTeacherRelationship, TeacherProfile, User
-from backend.auth.utils import create_access_token
-from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.constants import (
     MAX_ASSIGNMENT_ATTACHMENT_BYTES,
     MAX_ATTACHMENT_BYTES,
@@ -24,19 +21,9 @@ from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmis
 from backend.homework.schemas import HomeworkSubmissionCreate
 from backend.homework.services.management import complete_homework
 from backend.homework.services.submissions import create_submission
-from backend.main import app
 from backend.notifications.constants import NotificationType
 from backend.notifications.models import NotificationIntent
-
-
-@pytest.fixture
-def homework_storage(tmp_path: Path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
+from tests.auth_support import auth_headers
 
 
 async def _user(session: AsyncSession, role: str) -> User:
@@ -81,11 +68,6 @@ async def _assignment(
     return homework
 
 
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def _stage(
     client: AsyncClient,
     owner: User,
@@ -95,7 +77,7 @@ async def _stage(
 ) -> dict[str, object]:
     response = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(owner), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(owner), "Idempotency-Key": str(uuid4())},
         files={"file": (name, content)},
     )
     assert response.status_code == 201, response.text
@@ -120,7 +102,7 @@ async def test_text_submission_completes_and_resubmissions_are_versioned(
     payload = {"text": "My answer", "operation_key": str(operation_key)}
     url = f"/api/v1/homework/assignments/{homework.id}/submissions"
 
-    submitted = await client.post(url, headers=_auth(student), json=payload)
+    submitted = await client.post(url, headers=auth_headers(student), json=payload)
     assert submitted.status_code == 201, submitted.text
     assert submitted.json() == {
         "version": 1,
@@ -129,14 +111,14 @@ async def test_text_submission_completes_and_resubmissions_are_versioned(
     }
     read_back = await client.get(
         f"/api/v1/homework/assignments/{homework.id}",
-        headers=_auth(student),
+        headers=auth_headers(student),
     )
     assert read_back.status_code == 200
     assert read_back.json()["status"] == "COMPLETE"
     assert read_back.json()["completion_source"] == "STUDENT_SUBMISSION"
     assert read_back.json()["completed_at"] is not None
 
-    retry = await client.post(url, headers=_auth(student), json=payload)
+    retry = await client.post(url, headers=auth_headers(student), json=payload)
     assert retry.status_code == 201
     assert retry.json() == submitted.json()
     actions = list(
@@ -180,7 +162,7 @@ async def test_text_submission_completes_and_resubmissions_are_versioned(
 
     reused_key = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Different answer", "operation_key": str(operation_key)},
     )
     assert reused_key.status_code == 409
@@ -190,7 +172,7 @@ async def test_text_submission_completes_and_resubmissions_are_versioned(
     completed_at = homework_before_resubmission.completed_at
     resubmission = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Updated answer", "operation_key": str(uuid4())},
     )
     assert resubmission.status_code == 201, resubmission.text
@@ -279,7 +261,7 @@ async def test_file_and_mixed_submissions_link_private_student_owned_files(
     staged_file = await _stage(client, student, content=b"file-only answer")
     submitted = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [staged_file["id"]],
             "operation_key": str(uuid4()),
@@ -297,13 +279,13 @@ async def test_file_and_mixed_submissions_link_private_student_owned_files(
     assert (
         await client.get(
             f"/api/v1/homework/attachments/{file_id}",
-            headers=_auth(student),
+            headers=auth_headers(student),
         )
     ).content == b"file-only answer"
     assert (
         await client.get(
             f"/api/v1/homework/attachments/{file_id}",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
         )
     ).content == b"file-only answer"
     assert len(list(homework_storage.iterdir())) == 1
@@ -316,7 +298,7 @@ async def test_file_and_mixed_submissions_link_private_student_owned_files(
     )
     mixed = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "text": "Here is my explanation",
             "attachment_ids": [mixed_file["id"]],
@@ -352,12 +334,12 @@ async def test_empty_and_unauthorized_submissions_are_rejected(
             "operation_key": str(uuid4()),
         },
     ):
-        rejected = await client.post(url, headers=_auth(student), json=body)
+        rejected = await client.post(url, headers=auth_headers(student), json=body)
         assert rejected.status_code == 422
 
     teacher_attempt = await client.post(
         url,
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={"text": "Forged", "operation_key": str(uuid4())},
     )
     assert teacher_attempt.status_code == 403
@@ -365,13 +347,13 @@ async def test_empty_and_unauthorized_submissions_are_rejected(
     unrelated_teacher, unrelated_student = await _linked_pair(db_session)
     teacher_rejected = await client.post(
         url,
-        headers=_auth(unrelated_teacher),
+        headers=auth_headers(unrelated_teacher),
         json={"text": "Forged", "operation_key": str(uuid4())},
     )
     assert teacher_rejected.status_code == 403
     student_rejected = await client.post(
         url,
-        headers=_auth(unrelated_student),
+        headers=auth_headers(unrelated_student),
         json={"text": "Forged", "operation_key": str(uuid4())},
     )
     assert student_rejected.status_code == 404
@@ -393,7 +375,7 @@ async def test_unlinked_and_teacher_completed_homework_cannot_be_submitted(
     url = f"/api/v1/homework/assignments/{homework.id}/submissions"
     unlinked = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "No longer linked", "operation_key": str(uuid4())},
     )
     assert unlinked.status_code == 404
@@ -405,7 +387,7 @@ async def test_unlinked_and_teacher_completed_homework_cannot_be_submitted(
     await db_session.commit()
     blocked = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Too late", "operation_key": str(uuid4())},
     )
     assert blocked.status_code == 409
@@ -418,7 +400,7 @@ async def test_unlinked_and_teacher_completed_homework_cannot_be_submitted(
     await db_session.commit()
     deleted_assignment = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Deleted work", "operation_key": str(uuid4())},
     )
     assert deleted_assignment.status_code == 404
@@ -436,7 +418,7 @@ async def test_submission_attachment_limits_and_foreign_staging(
 
     forged = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [foreign["id"]],
             "operation_key": str(uuid4()),
@@ -474,7 +456,7 @@ async def test_submission_attachment_limits_and_foreign_staging(
 
     exact_limit = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [str(item.id) for item in staged],
             "operation_key": str(uuid4()),
@@ -484,7 +466,7 @@ async def test_submission_attachment_limits_and_foreign_staging(
 
     too_many = await client.post(
         f"/api/v1/homework/assignments/{(await _assignment(db_session, teacher, student)).id}/submissions",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [str(uuid4()) for _ in range(6)],
             "operation_key": str(uuid4()),
@@ -494,7 +476,7 @@ async def test_submission_attachment_limits_and_foreign_staging(
 
     expired_attempt = await client.post(
         f"/api/v1/homework/assignments/{(await _assignment(db_session, teacher, student)).id}/submissions",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [str(expired.id)],
             "operation_key": str(uuid4()),
@@ -521,7 +503,7 @@ async def test_submission_attachment_limits_and_foreign_staging(
     await db_session.commit()
     over_limit = await client.post(
         f"/api/v1/homework/assignments/{oversized_assignment.id}/submissions",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [str(item.id) for item in oversized],
             "operation_key": str(uuid4()),
@@ -626,15 +608,15 @@ async def test_concurrent_retries_with_one_operation_key_create_one_version(
     body = {"text": "One logical submission", "operation_key": str(uuid4())}
 
     results = await asyncio.gather(
-        client.post(url, headers=_auth(student), json=body),
-        client.post(url, headers=_auth(student), json=body),
+        client.post(url, headers=auth_headers(student), json=body),
+        client.post(url, headers=auth_headers(student), json=body),
     )
     accepted = [result for result in results if result.status_code == 201]
     assert accepted
     assert all(result.status_code in {201, 409} for result in results)
     for result in results:
         if result.status_code == 409:
-            retried = await client.post(url, headers=_auth(student), json=body)
+            retried = await client.post(url, headers=auth_headers(student), json=body)
             assert retried.status_code == 201, retried.text
             assert retried.json() == accepted[0].json()
     if len(accepted) == 2:

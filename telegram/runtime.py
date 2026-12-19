@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Awaitable, Callable
 from html import escape
 from typing import Any
@@ -49,8 +48,6 @@ from telegram.shared.command_cleanup import (
     delete_command_message,
     is_private_command,
 )
-
-logger = logging.getLogger(__name__)
 
 BOT_COMMANDS = [
     BotCommand(command="start", description="Open the main menu"),

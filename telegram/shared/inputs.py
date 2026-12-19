@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from aiogram_dialog import DialogManager
+
 from i18n import plural, t
 from telegram.api import LocalIntervalResolution
 
@@ -97,6 +99,12 @@ def parse_schedule_date(value: str, today: date) -> ParsedScheduleDate:
     return ParsedScheduleDate(candidate, inferred_year=False, reference_date=today)
 
 
+def parse_local_date(manager: DialogManager, value: str) -> ParsedScheduleDate:
+    timezone = ZoneInfo(manager.dialog_data["viewer_timezone"])
+    today = datetime.now(timezone).date()
+    return parse_schedule_date(value, today)
+
+
 def _calendar_date(year: int, month: int, day: int) -> date:
     try:
         return date(year, month, day)
@@ -177,17 +185,6 @@ def format_weekday_times_in_timezone(
         else f"{DAY_NAMES[local_end.weekday()]} "
     )
     return f"{text} - {end_day}{format_human_time(local_end)}"
-
-
-def format_compact_schedule_date(value: date, *, reference_date: date) -> str:
-    year = f" ({value.year})" if value.year != reference_date.year else ""
-    text = t(
-        "date.weekday_day_month",
-        weekday=DAY_NAMES[value.weekday()],
-        day=value.day,
-        month=_month_name(value.month, short=True),
-    )
-    return f"{text}{year}"
 
 
 def format_local_interval(

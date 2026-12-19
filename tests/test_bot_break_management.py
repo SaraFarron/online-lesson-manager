@@ -20,7 +20,7 @@ from telegram.api import (
     EventWriteResult,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver, pick_weekday_start
+from tests.bot_support import BotDriver, button_labels, close_bot, pick_weekday_start
 
 _TELEGRAM_IDS = count(5_500_000_000, 2)
 
@@ -221,11 +221,6 @@ async def _make_bot(
     return driver, api, http, requests
 
 
-async def _close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
-    await driver.close()
-    await http.aclose()
-
-
 def _telegram_id(user: User) -> int:
     if user.telegram_user_id is None:
         raise AssertionError("Seeded account must have a Telegram ID")
@@ -374,7 +369,7 @@ async def test_teacher_creates_break_for_all_students_in_local_timezone(
         )
         _assert_same_message(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_weekly_break_defaults_open_ended_and_discloses_validation_bound(
@@ -454,7 +449,7 @@ async def test_weekly_break_defaults_open_ended_and_discloses_validation_bound(
         assert unchanged is not None
         assert unchanged.interval_end is None
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_time_input_cleanup_and_validation_failures(
@@ -508,7 +503,7 @@ async def test_break_time_input_cleanup_and_validation_failures(
         )
         assert "Could not delete accepted time input" in caplog.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_backend_rejected_break_times_are_not_deleted_on_create_or_edit(
@@ -557,7 +552,7 @@ async def test_backend_rejected_break_times_are_not_deleted_on_create_or_edit(
         assert unchanged.start == datetime(2030, 11, 4, 10)
         assert unchanged.end == datetime(2030, 11, 4, 10, 30)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_does_not_see_breaks_or_break_details(
@@ -642,7 +637,7 @@ async def test_student_does_not_see_breaks_or_break_details(
         )
         assert len(count_breaks) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_displacement_preview_cancel_performs_no_write(
@@ -695,7 +690,7 @@ async def test_displacement_preview_cancel_performs_no_write(
         )
         _assert_same_message(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_confirmed_weekly_break_deletes_exact_lessons_and_cancels_occurrences(
@@ -796,7 +791,7 @@ async def test_confirmed_weekly_break_deletes_exact_lessons_and_cancels_occurren
         assert len(writes[1].headers["x-displacement-token"]) == 64
         assert writes[0].content == writes[1].content
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_displacement_preview_is_paged_and_revalidated_before_second_confirm(
@@ -868,7 +863,7 @@ async def test_displacement_preview_is_paged_and_revalidated_before_second_confi
             == 2
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_changed_displacement_preview_requires_a_new_confirmation(
@@ -927,7 +922,7 @@ async def test_changed_displacement_preview_requires_a_new_confirmation(
             == 3
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_editing_break_confirms_displacement_and_sends_revision(
@@ -987,7 +982,7 @@ async def test_editing_break_confirms_displacement_and_sends_revision(
         assert update_requests[1].url.params.get("confirm_displacement") == "true"
         assert update_requests[1].headers.get("x-displacement-token")
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
@@ -1060,7 +1055,7 @@ async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
         await driver.click(
             next(
                 label
-                for label in _labels(driver)
+                for label in button_labels(driver)
                 if label.startswith(t("bot.breaks.weekly_label", interval="Вт"))
             )
         )
@@ -1071,7 +1066,7 @@ async def test_weekly_break_edit_preserves_interval_and_deletes_in_one_tap(
         assert exists.scalar_one_or_none() is None
         assert t("bot.breaks.deleted_notice") in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_weekly_break_can_clear_a_finite_cutoff(
@@ -1127,7 +1122,7 @@ async def test_weekly_break_can_clear_a_finite_cutoff(
         )
         assert json.loads(update_request.content)["interval_end"] is None
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_cutoff_only_weekly_edit_preserves_interval_endpoints(
@@ -1185,7 +1180,7 @@ async def test_cutoff_only_weekly_edit_preserves_interval_endpoints(
         assert payload["interval"] == 7
         assert payload["interval_end"] == "2030-12-16T00:00:00Z"
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_new_start_after_finite_cutoff_blocks_save_until_cutoff_is_fixed(
@@ -1243,7 +1238,7 @@ async def test_new_start_after_finite_cutoff_blocks_save_until_cutoff_is_fixed(
             datetime(2030, 12, 21),
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_canceling_a_changed_break_edit_does_not_write(
@@ -1280,7 +1275,7 @@ async def test_canceling_a_changed_break_edit_does_not_write(
             for request in requests
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_stale_break_edit_requires_reload_without_replaying_write(
@@ -1334,7 +1329,7 @@ async def test_stale_break_edit_requires_reload_without_replaying_write(
             datetime(2030, 11, 5, 12, 30),
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_legacy_recurrent_break_edit_preserves_interval_timezone_and_cutoff(
@@ -1426,7 +1421,7 @@ async def test_legacy_recurrent_break_edit_preserves_interval_timezone_and_cutof
             new_start_day, time(16, 30), tzinfo=UTC
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_generic_schedule_conflict_does_not_show_displacement_confirmation(
@@ -1478,7 +1473,7 @@ async def test_generic_schedule_conflict_does_not_show_displacement_confirmation
             == 1
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_deleting_break_is_immediate_and_does_not_restore_lessons(
@@ -1530,7 +1525,7 @@ async def test_deleting_break_is_immediate_and_does_not_restore_lessons(
         ).scalar_one_or_none() is not None
         assert t("bot.breaks.deleted_notice") in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_lost_break_create_response_is_not_replayed(
@@ -1596,7 +1591,7 @@ async def test_lost_break_create_response_is_not_replayed(
             == 1
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_list_is_one_column_sorted_with_short_labels_and_add_choice(
@@ -1637,24 +1632,17 @@ async def test_break_list_is_one_column_sorted_with_short_labels_and_add_choice(
         ]
 
         await driver.click(t("bot.breaks.add_button"))
-        assert _button_labels(driver) == [
+        assert button_labels(driver) == [
             t("bot.breaks.once_button"),
             t("bot.breaks.weekly_button"),
             t("bot.common.back"),
         ]
         await driver.click(t("bot.common.back"))
         await driver.click(t("bot.breaks.weekly_label", interval="Пн 9:00 - 9:15"))
-        assert t("bot.breaks.edit_button") in _button_labels(driver)
-        assert t("bot.breaks.delete_button") in _button_labels(driver)
+        assert t("bot.breaks.edit_button") in button_labels(driver)
+        assert t("bot.breaks.delete_button") in button_labels(driver)
     finally:
-        await _close_bot(driver, http)
-
-
-def _button_labels(driver: BotDriver) -> list[str]:
-    assert driver.session.last_message is not None
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
+        await close_bot(driver, http)
 
 
 async def test_break_delete_unknown_outcome_stays_on_detail_without_replay(
@@ -1676,7 +1664,7 @@ async def test_break_delete_unknown_outcome_stays_on_detail_without_replay(
         text = driver.session.last_message.text
         assert t("shared.feedback_warning") in text
         assert t("api.outcome_unknown") in text
-        labels = _button_labels(driver)
+        labels = button_labels(driver)
         assert t("bot.breaks.reload_button") in labels
         assert t("bot.breaks.delete_button") not in labels
         assert t("bot.breaks.edit_button") not in labels
@@ -1689,7 +1677,7 @@ async def test_break_delete_unknown_outcome_stays_on_detail_without_replay(
         )
         assert sum(request.method == "DELETE" for request in requests) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_delete_stale_revision_requires_reload(
@@ -1709,7 +1697,7 @@ async def test_break_delete_stale_revision_requires_reload(
         await driver.click(_event_button(driver))
         await driver.click(t("bot.breaks.delete_button"))
         assert t("api.event_changed") in (driver.session.last_message.text)
-        labels = _button_labels(driver)
+        labels = button_labels(driver)
         assert t("bot.breaks.reload_button") in labels
         assert t("bot.breaks.delete_button") not in labels
         assert await db_session.get(Event, break_event.id) is not None
@@ -1717,10 +1705,10 @@ async def test_break_delete_stale_revision_requires_reload(
         assert t("bot.breaks.details_reloaded_warning") in (
             driver.session.last_message.text
         )
-        assert t("bot.breaks.delete_button") in _button_labels(driver)
+        assert t("bot.breaks.delete_button") in button_labels(driver)
         assert sum(request.method == "DELETE" for request in requests) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_delete_double_tap_sends_one_delete(
@@ -1744,7 +1732,7 @@ async def test_break_delete_double_tap_sends_one_delete(
         assert sum(request.method == "DELETE" for request in requests) == 1
         assert not await _event_exists(db_session, break_event.id)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 def _times(driver: BotDriver) -> list[str]:
@@ -1756,12 +1744,6 @@ def _times(driver: BotDriver) -> list[str]:
         for button in row
         if button.text[:1].isdigit()
     ]
-
-
-def _labels(driver: BotDriver) -> list[str]:
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
 
 
 async def _start_picker(driver: BotDriver, date_text: str = "04/11/2030") -> None:
@@ -1785,7 +1767,7 @@ async def test_break_pickers_offer_only_free_start_and_end_times(
         await _start_picker(driver)
         assert t("bot.breaks.start_time_prompt") in driver.session.last_message.text
         starts = _times(driver)
-        assert starts[0] == "09:00" and "Далее ▶" in _labels(driver)
+        assert starts[0] == "09:00" and "Далее ▶" in button_labels(driver)
         assert "10:45" in starts and "12:00" in starts
         assert not {"11:00", "11:15", "11:30", "11:45"} & set(starts)
         await driver.click("Далее ▶")
@@ -1804,7 +1786,7 @@ async def test_break_pickers_offer_only_free_start_and_end_times(
         assert {
             t("bot.breaks.manual_time_button"),
             t("bot.breaks.change_start_time_button"),
-        } <= set(_labels(driver))
+        } <= set(button_labels(driver))
         await driver.click("11:00")
         assert "10:00 - 11:00" in driver.session.last_message.text
         await driver.click(t("bot.breaks.save_break_button"))
@@ -1822,7 +1804,7 @@ async def test_break_pickers_offer_only_free_start_and_end_times(
         assert created.end == datetime(2030, 11, 4, 11)
         assert await _event_exists(db_session, lesson.id)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_picker_five_minute_toggle_persists_and_resets(
@@ -1842,7 +1824,7 @@ async def test_break_picker_five_minute_toggle_persists_and_resets(
         assert "09:05" in _times(driver)
         await driver.click("09:05")
         assert _times(driver)[0] == "09:10"
-        assert t("shared.slot_toggle_15") in _labels(driver)
+        assert t("shared.slot_toggle_15") in button_labels(driver)
         await driver.click(t("shared.slot_toggle_15"))
         assert _times(driver)[0] == "09:15"
         await driver.click(t("bot.common.cancel"))
@@ -1851,9 +1833,9 @@ async def test_break_picker_five_minute_toggle_persists_and_resets(
         await driver.click(driver.add_break_label)
         await driver.text("05/11/2030")
         assert "09:05" not in _times(driver)
-        assert t("shared.slot_toggle_5") in _labels(driver)
+        assert t("shared.slot_toggle_5") in button_labels(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_manual_entry_keeps_displacement_reachable(
@@ -1893,10 +1875,10 @@ async def test_break_manual_entry_keeps_displacement_reachable(
         await driver.text("11:45")
         await driver.click(t("bot.breaks.save_break_button"))
         assert t("bot.breaks.kind_one_time_lesson") in driver.session.last_message.text
-        assert t("bot.breaks.confirm_displace_button") in _labels(driver)
+        assert t("bot.breaks.confirm_displace_button") in button_labels(driver)
         assert await _event_exists(db_session, lesson.id)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_picker_empty_day_and_outages_offer_retry(
@@ -1930,7 +1912,7 @@ async def test_break_picker_empty_day_and_outages_offer_retry(
         assert {
             t("bot.breaks.retry_button"),
             t("bot.breaks.manual_time_button"),
-        } <= set(_labels(driver))
+        } <= set(button_labels(driver))
         await driver.click(t("bot.breaks.retry_button"))
         assert (
             t("bot.breaks.no_free_times_prompt", date="3 ноября (2030)")
@@ -1947,11 +1929,11 @@ async def test_break_picker_empty_day_and_outages_offer_retry(
             t("bot.breaks.retry_button"),
             t("bot.breaks.manual_time_button"),
             t("bot.breaks.change_start_time_button"),
-        } <= set(_labels(driver))
+        } <= set(button_labels(driver))
         await driver.click(t("bot.breaks.retry_button"))
         assert _times(driver)[0] == "09:15"
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
@@ -1997,7 +1979,9 @@ async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
 
         before = len([r for r in requests if "available-start-times" in r.url.path])
         await _open_break_list(driver, weekly=True)
-        legacy_label = next(label for label in _labels(driver) if "5 нояб." in label)
+        legacy_label = next(
+            label for label in button_labels(driver) if "5 нояб." in label
+        )
         await driver.click(legacy_label)
         await driver.click(t("bot.breaks.edit_button"))
         await driver.click(t("bot.breaks.change_start_button"))
@@ -2010,4 +1994,4 @@ async def test_break_edit_offers_its_own_time_and_legacy_seconds_stay_typed(
             == before
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)

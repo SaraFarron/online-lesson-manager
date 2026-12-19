@@ -1,5 +1,4 @@
 import asyncio
-from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -15,23 +14,12 @@ import backend.homework.services.management as management_service
 from backend.activity.constants import StudentActionType
 from backend.activity.models import StudentAction
 from backend.auth.models import StudentTeacherRelationship, User
-from backend.auth.utils import create_access_token
-from backend.homework.config import HomeworkConfig, get_homework_settings
+from backend.homework.config import HomeworkConfig
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.homework.schemas import HomeworkSubmissionCreate
 from backend.homework.services.submissions import create_submission
-from backend.main import app
 from backend.models import Base
-
-
-@pytest.fixture
-def homework_storage(tmp_path: Path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
+from tests.auth_support import auth_headers
 
 
 async def _user(session: AsyncSession, role: str) -> User:
@@ -76,11 +64,6 @@ async def _assignment(
     return homework
 
 
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def test_teacher_reviews_versioned_submissions_and_materials(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -90,19 +73,19 @@ async def test_teacher_reviews_versioned_submissions_and_materials(
     url = f"/api/v1/homework/assignments/{homework.id}/submissions"
     first = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "First answer", "operation_key": str(uuid4())},
     )
     assert first.status_code == 201
     staged = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(student), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(student), "Idempotency-Key": str(uuid4())},
         files={"file": ("answer.pdf", b"second answer")},
     )
     assert staged.status_code == 201
     second = await client.post(
         url,
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "attachment_ids": [staged.json()["id"]],
             "operation_key": str(uuid4()),
@@ -112,7 +95,7 @@ async def test_teacher_reviews_versioned_submissions_and_materials(
 
     page = await client.get(
         f"{url}?skip=0&limit=1",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert page.status_code == 200
     assert page.json()["homework_id"] == str(homework.id)
@@ -130,16 +113,16 @@ async def test_teacher_reviews_versioned_submissions_and_materials(
     assert "storage_key" not in page.text
     previous = await client.get(
         f"{url}?skip=1&limit=1",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert previous.status_code == 200
     assert previous.json()["items"][0]["version"] == 1
     assert previous.json()["items"][0]["is_current"] is False
 
-    denied = await client.get(url, headers=_auth(student))
+    denied = await client.get(url, headers=auth_headers(student))
     assert denied.status_code == 403
     other_teacher, _ = await _linked_pair(db_session)
-    hidden = await client.get(url, headers=_auth(other_teacher))
+    hidden = await client.get(url, headers=auth_headers(other_teacher))
     assert hidden.status_code == 404
 
 
@@ -151,12 +134,12 @@ async def test_manual_completion_is_idempotent_and_preserves_provenance(
     homework = await _assignment(db_session, teacher, student)
     url = f"/api/v1/homework/assignments/{homework.id}/complete"
 
-    completed = await client.post(url, headers=_auth(teacher))
+    completed = await client.post(url, headers=auth_headers(teacher))
     assert completed.status_code == 200
     assert completed.json()["status"] == "COMPLETE"
     assert completed.json()["completion_source"] == "TEACHER"
     assert completed.json()["completed_at"] is not None
-    repeated = await client.post(url, headers=_auth(teacher))
+    repeated = await client.post(url, headers=auth_headers(teacher))
     assert repeated.status_code == 200
     assert repeated.json() == completed.json()
     assert (
@@ -175,30 +158,30 @@ async def test_manual_completion_is_idempotent_and_preserves_provenance(
 
     student_submission = await client.post(
         f"/api/v1/homework/assignments/{homework.id}/submissions",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"text": "Too late", "operation_key": str(uuid4())},
     )
     assert student_submission.status_code == 409
-    forged = await client.post(url, headers=_auth(student))
+    forged = await client.post(url, headers=auth_headers(student))
     assert forged.status_code == 403
 
     teacher2, student2 = await _linked_pair(db_session)
     unrelated = await client.post(
         url,
-        headers=_auth(teacher2),
+        headers=auth_headers(teacher2),
     )
     assert unrelated.status_code == 404
 
     student_completed_homework = await _assignment(db_session, teacher2, student2)
     submission = await client.post(
         f"/api/v1/homework/assignments/{student_completed_homework.id}/submissions",
-        headers=_auth(student2),
+        headers=auth_headers(student2),
         json={"text": "Completed by student", "operation_key": str(uuid4())},
     )
     assert submission.status_code == 201
     student_complete_attempt = await client.post(
         f"/api/v1/homework/assignments/{student_completed_homework.id}/complete",
-        headers=_auth(teacher2),
+        headers=auth_headers(teacher2),
     )
     assert student_complete_attempt.status_code == 409
     stored = await db_session.get(Homework, student_completed_homework.id)
@@ -217,10 +200,10 @@ async def test_manual_completion_and_submission_race_has_one_winner(
     submission_url = f"/api/v1/homework/assignments/{homework.id}/submissions"
 
     completion, submission = await asyncio.gather(
-        client.post(completion_url, headers=_auth(teacher)),
+        client.post(completion_url, headers=auth_headers(teacher)),
         client.post(
             submission_url,
-            headers=_auth(student),
+            headers=auth_headers(student),
             json={"text": "My answer", "operation_key": str(uuid4())},
         ),
     )
@@ -360,8 +343,8 @@ async def test_concurrent_delete_requests_are_safe(
     await db_session.commit()
 
     responses = await asyncio.gather(
-        client.delete(url, headers=_auth(teacher)),
-        client.delete(url, headers=_auth(teacher)),
+        client.delete(url, headers=auth_headers(teacher)),
+        client.delete(url, headers=auth_headers(teacher)),
     )
     assert all(response.status_code in {204, 404} for response in responses)
     assert any(response.status_code == 204 for response in responses)
@@ -433,7 +416,7 @@ async def test_delete_removes_submission_files_and_revokes_access(
 
     deleted = await client.delete(
         f"/api/v1/homework/assignments/{homework_id}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert deleted.status_code == 204
     assert all(not (homework_storage / item.storage_key).exists() for item in materials)
@@ -454,19 +437,19 @@ async def test_delete_removes_submission_files_and_revokes_access(
     assert (
         await client.get(
             f"/api/v1/homework/assignments/{homework_id}",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
         )
     ).status_code == 404
     for attachment_id in attachment_ids:
         assert (
             await client.get(
                 f"/api/v1/homework/attachments/{attachment_id}",
-                headers=_auth(teacher),
+                headers=auth_headers(teacher),
             )
         ).status_code == 404
     repeated = await client.delete(
         f"/api/v1/homework/assignments/{homework_id}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert repeated.status_code == 404
 
@@ -508,7 +491,7 @@ async def test_failed_delete_cleanup_keeps_tombstone_and_retries(
         fail_cleanup,
     )
     url = f"/api/v1/homework/assignments/{homework.id}"
-    failed = await client.delete(url, headers=_auth(teacher))
+    failed = await client.delete(url, headers=auth_headers(teacher))
     assert failed.status_code == 503
     assert path.exists()
     tombstone = await db_session.get(Homework, homework.id)
@@ -524,11 +507,11 @@ async def test_failed_delete_cleanup_keeps_tombstone_and_retries(
         )
         == 0
     )
-    assert (await client.get(url, headers=_auth(teacher))).status_code == 404
+    assert (await client.get(url, headers=auth_headers(teacher))).status_code == 404
     assert (
         await client.get(
             f"/api/v1/homework/attachments/{attachment.id}",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
         )
     ).status_code == 404
 
@@ -537,7 +520,7 @@ async def test_failed_delete_cleanup_keeps_tombstone_and_retries(
         "remove_committed_attachment_files",
         original_cleanup,
     )
-    retried = await client.delete(url, headers=_auth(teacher))
+    retried = await client.delete(url, headers=auth_headers(teacher))
     assert retried.status_code == 204
     assert not path.exists()
     assert (
@@ -567,7 +550,7 @@ async def test_former_teacher_can_read_but_not_mutate_homework(
 
     reviews = await client.get(
         f"/api/v1/homework/assignments/{homework.id}/submissions",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert reviews.status_code == 200
 
@@ -575,5 +558,5 @@ async def test_former_teacher_can_read_but_not_mutate_homework(
         ("post", f"/api/v1/homework/assignments/{homework.id}/complete"),
         ("delete", f"/api/v1/homework/assignments/{homework.id}"),
     ):
-        response = await getattr(client, method)(route, headers=_auth(teacher))
+        response = await getattr(client, method)(route, headers=auth_headers(teacher))
         assert response.status_code == 404

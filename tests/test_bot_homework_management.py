@@ -13,13 +13,13 @@ from backend.auth.models import (
     TeacherProfile,
     User,
 )
-from backend.auth.utils import create_access_token
 from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.main import app
 from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher
+from tests.auth_support import auth_headers
 from tests.bot_support import BotDriver, rendered_utf16_length
 
 TEACHER_TELEGRAM_ID = 5_720_000_001
@@ -139,11 +139,6 @@ async def _seed(session: AsyncSession) -> tuple[User, User, User, User, User]:
     return teacher, student, second_student, outsider_teacher, outsider_student
 
 
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def _create_assignment(
     client: httpx.AsyncClient,
     teacher: User,
@@ -156,14 +151,14 @@ async def _create_assignment(
     if material is not None:
         staged = await client.post(
             "/api/v1/homework/attachments",
-            headers={**_auth(teacher), "Idempotency-Key": str(uuid4())},
+            headers={**auth_headers(teacher), "Idempotency-Key": str(uuid4())},
             files={"file": material},
         )
         assert staged.status_code == 201, staged.text
         attachment_ids.append(staged.json()["id"])
     response = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(teacher), "Idempotency-Key": str(uuid4())},
         json={
             "student_id": str(student.id),
             "text": text,
@@ -186,14 +181,14 @@ async def _submit(
     if material is not None:
         staged = await client.post(
             "/api/v1/homework/attachments",
-            headers={**_auth(student), "Idempotency-Key": str(uuid4())},
+            headers={**auth_headers(student), "Idempotency-Key": str(uuid4())},
             files={"file": material},
         )
         assert staged.status_code == 201, staged.text
         attachment_ids.append(staged.json()["id"])
     response = await client.post(
         f"/api/v1/homework/assignments/{assignment_id}/submissions",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={
             "text": text,
             "attachment_ids": attachment_ids,

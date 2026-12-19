@@ -40,10 +40,9 @@ from telegram.shared.date_cleanup import (
     delete_accepted_date_message,
     delete_accepted_input_message,
 )
-from telegram.shared.feedback import feedback_block
+from telegram.shared.feedback import feedback_block, input_error
 from telegram.shared.inputs import (
     WEEKDAY_CHOICES,
-    ParsedScheduleDate,
     combine_schedule_date_time,
     format_duration,
     format_human_date,
@@ -51,7 +50,7 @@ from telegram.shared.inputs import (
     format_schedule_date_confirmation,
     format_weekday_times_in_timezone,
     next_weekday_strictly_after,
-    parse_schedule_date,
+    parse_local_date,
     parse_schedule_time,
 )
 from telegram.shared.time_slots import (
@@ -182,11 +181,6 @@ def _teacher_id(manager: DialogManager) -> UUID:
     if view.account.role != "TEACHER":
         raise ValueError("Only teachers can manage breaks")
     return view.account.id
-
-
-def _parse_local_date(manager: DialogManager, value: str) -> ParsedScheduleDate:
-    timezone = ZoneInfo(manager.dialog_data["viewer_timezone"])
-    return parse_schedule_date(value, datetime.now(timezone).date())
 
 
 def _format_interval(start: datetime, end: datetime, timezone: str) -> str:
@@ -407,7 +401,7 @@ async def start_date_input(
     if message.from_user is None:
         raise ValueError("Break management requires a private chat")
     try:
-        parsed = _parse_local_date(manager, value)
+        parsed = parse_local_date(manager, value)
     except (OverflowError, ValueError) as exc:
         manager.dialog_data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -517,15 +511,6 @@ async def change_start_time(
         raise ValueError("Break management requires a private chat")
     manager.dialog_data.update(error="", notice="")
     await _open_start_picker(manager, callback.from_user.id, callback.message.chat.id)
-
-
-async def change_end_time(
-    callback: CallbackQuery, _button: Button, manager: DialogManager
-) -> None:
-    if callback.message is None:
-        raise ValueError("Break management requires a private chat")
-    manager.dialog_data.update(error="", notice="")
-    await _open_end_picker(manager, callback.from_user.id, callback.message.chat.id)
 
 
 async def change_cutoff_date(
@@ -1016,7 +1001,7 @@ async def cutoff_date_input(
     if message.from_user is None:
         raise ValueError("Break management requires a private chat")
     try:
-        parsed = _parse_local_date(manager, value)
+        parsed = parse_local_date(manager, value)
         if parsed.value < date.fromisoformat(manager.dialog_data["start_date"]):
             raise ValueError(t("bot.breaks.series_end_before_first"))
     except (OverflowError, ValueError) as exc:
@@ -1681,8 +1666,6 @@ async def reload_state(
     )
     await manager.switch_to(BreakScreens.detail, show_mode=ShowMode.EDIT)
 
-    await manager.switch_to(BreakScreens.detail, show_mode=ShowMode.EDIT)
-
 
 async def back_to_detail(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
@@ -1772,13 +1755,6 @@ async def management_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
         viewer_timezone=data["viewer_timezone"],
         has_field_snapshot=isinstance(data.get("field_snapshot"), dict),
         can_change_date=bool(data.get("start_date")),
-        can_clear_cutoff=(
-            data.get("kind") == "weekly"
-            and (
-                data.get("form_action") != "edit"
-                or _detail(dialog_manager).interval == 7
-            )
-        ),
     )
     if data.get("detail") is not None:
         result.update(await detail_data(dialog_manager))
@@ -1820,16 +1796,6 @@ def _slot_view(data: dict[str, Any]) -> dict[str, Any]:
         "start_slot_prompt": start_prompt,
         "end_slot_prompt": end_prompt,
     }
-
-
-async def break_error(
-    _message: Message,
-    _widget: ManagedTextInput[str],
-    manager: DialogManager,
-    error: ValueError,
-) -> None:
-    manager.dialog_data["error"] = str(error)
-    manager.show_mode = ShowMode.EDIT
 
 
 def build_break_dialog() -> Dialog:
@@ -1938,7 +1904,7 @@ def build_break_dialog() -> Dialog:
         ),
         Window(
             Format(template("bot.breaks.start_date_window", "feedback")),
-            TextInput("start_date", on_success=start_date_input, on_error=break_error),
+            TextInput("start_date", on_success=start_date_input, on_error=input_error),
             Button(
                 Const(t("bot.common.back")),
                 id="back",
@@ -2019,7 +1985,7 @@ def build_break_dialog() -> Dialog:
                     "bot.breaks.manual_start_window", "feedback", "viewer_timezone"
                 )
             ),
-            TextInput("start_time", on_success=start_time_input, on_error=break_error),
+            TextInput("start_time", on_success=start_time_input, on_error=input_error),
             Button(
                 Const(t("bot.breaks.back_to_times_button")),
                 id="slots",
@@ -2087,7 +2053,7 @@ def build_break_dialog() -> Dialog:
                     "viewer_timezone",
                 )
             ),
-            TextInput("end_time", on_success=end_time_input, on_error=break_error),
+            TextInput("end_time", on_success=end_time_input, on_error=input_error),
             Button(
                 Const(t("bot.breaks.back_to_times_button")),
                 id="slots",
@@ -2110,7 +2076,7 @@ def build_break_dialog() -> Dialog:
         Window(
             Format(template("bot.breaks.cutoff_date_window", "feedback")),
             TextInput(
-                "cutoff_date", on_success=cutoff_date_input, on_error=break_error
+                "cutoff_date", on_success=cutoff_date_input, on_error=input_error
             ),
             Button(
                 Const(t("bot.breaks.no_end_button")),

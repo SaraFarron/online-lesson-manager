@@ -1,8 +1,10 @@
 from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
+from itertools import count
 from typing import Any
 
+import httpx
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.base import BaseSession
 from aiogram.exceptions import TelegramBadRequest
@@ -17,6 +19,7 @@ from aiogram.types import (
     User,
 )
 
+from telegram.api import BackendClient, Registration, SessionView
 from telegram.shared.inputs import DAY_NAMES
 
 
@@ -310,3 +313,62 @@ async def pick_weekday_start(driver: BotDriver, day: date) -> None:
     """
     pin_bot_weekday_clock(day)
     await driver.click(DAY_NAMES[day.weekday()])
+
+
+def button_labels(driver: BotDriver) -> list[str]:
+    assert driver.session.last_message is not None
+    markup = driver.session.last_message.reply_markup
+    assert markup is not None
+    return [button.text for row in markup.inline_keyboard for button in row]
+
+
+async def close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
+    await driver.close()
+    await http.aclose()
+
+
+async def teacher_defaults(driver: BotDriver) -> None:
+    await driver.click("Зарегистрироваться как преподаватель")
+    for _ in range(3):
+        await driver.click("Использовать текущее или по умолчанию")
+    await driver.click("Далее")
+    for _ in range(5):
+        await driver.click("Использовать текущее или по умолчанию")
+    assert "Проверка" in driver.session.last_message.text
+
+
+_TELEGRAM_IDS = count(5_800_000_000, 2)
+
+
+async def register_teacher(
+    client: httpx.AsyncClient, bot_service_key: str
+) -> tuple[BackendClient, SessionView, int]:
+    api = BackendClient(client, bot_service_key)
+    telegram_id = next(_TELEGRAM_IDS)
+    view = await api.register(
+        Registration(
+            telegram_user_id=telegram_id,
+            telegram_private_chat_id=telegram_id,
+            full_name="Settings Teacher",
+            role="TEACHER",
+            timezone="UTC",
+        )
+    )
+    return api, view, telegram_id
+
+
+async def register_student(
+    api: BackendClient, teacher_code: str
+) -> tuple[int, SessionView]:
+    telegram_id = next(_TELEGRAM_IDS)
+    view = await api.register(
+        Registration(
+            telegram_user_id=telegram_id,
+            telegram_private_chat_id=telegram_id,
+            full_name="Settings Student",
+            role="STUDENT",
+            timezone="UTC",
+            teacher_code=teacher_code,
+        )
+    )
+    return telegram_id, view

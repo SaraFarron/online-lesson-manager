@@ -9,8 +9,7 @@ from backend.auth.models import StudentProfile, TeacherProfile, User
 from i18n import t
 from telegram.api import BackendClient, CircuitBreaker
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
-from tests.test_bot_onboarding import teacher_defaults
+from tests.bot_support import BotDriver, teacher_defaults
 
 
 async def test_combined_signup_invitation_restart_and_stale_callback(

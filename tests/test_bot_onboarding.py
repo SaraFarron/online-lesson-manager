@@ -12,13 +12,7 @@ from telegram.dialogs.home import screen_data
 from telegram.dialogs.onboarding import STUDENT_STEPS, TEACHER_STEPS, Step
 from telegram.runtime import build_dispatcher
 from telegram.shared.inputs import parse_clock
-from tests.bot_support import BotDriver
-
-
-def _labels(driver: BotDriver) -> list[str]:
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
+from tests.bot_support import BotDriver, button_labels, teacher_defaults
 
 
 def assert_review_keyboard(driver: BotDriver, titles: tuple[Step, ...]) -> None:
@@ -30,16 +24,6 @@ def assert_review_keyboard(driver: BotDriver, titles: tuple[Step, ...]) -> None:
     assert [
         button.text for row in markup.inline_keyboard[len(titles) :] for button in row
     ] == ["Зарегистрироваться", "Назад", "Отмена"]
-
-
-async def teacher_defaults(driver: BotDriver) -> None:
-    await driver.click("Зарегистрироваться как преподаватель")
-    for _ in range(3):
-        await driver.click("Использовать текущее или по умолчанию")
-    await driver.click("Далее")
-    for _ in range(5):
-        await driver.click("Использовать текущее или по умолчанию")
-    assert "Проверка" in driver.session.last_message.text
 
 
 async def test_teacher_defaults_edit_double_submit_and_invitation(
@@ -85,9 +69,9 @@ async def test_teacher_custom_values_invalid_input_and_cancel(
         await driver.click("Зарегистрироваться как преподаватель")
         await driver.text("Invalid/Timezone")
         assert "корректный часовой пояс IANA" in driver.session.last_message.text
-        assert "Владивосток" in _labels(driver)
+        assert "Владивосток" in button_labels(driver)
         await driver.text("Asia/Bangkok")
-        assert "Владивосток" not in _labels(driver)
+        assert "Владивосток" not in button_labels(driver)
         await driver.text("09 30")
         await driver.text("08:30")
         assert "позже начала" in driver.session.last_message.text

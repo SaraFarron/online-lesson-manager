@@ -155,7 +155,6 @@ async def test_homework_reminder_producer_deduplicates_on_postgresql(
     assert intents[0].source_id is not None
 
 
-@pytest.mark.asyncio
 async def test_due_homework_reminders_require_exact_visible_incomplete_lesson(
     db_session: AsyncSession,
 ) -> None:

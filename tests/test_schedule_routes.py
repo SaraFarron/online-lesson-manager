@@ -7,16 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.constants import Roles
 from backend.auth.models import User
-from backend.auth.utils import create_access_token
 from backend.events.constants import RecurrenceMode
 from backend.events.models import Event, RecurrentEvent
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
-
-
-def _auth_header(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
+from tests.auth_support import auth_headers
 
 
 async def _user(
@@ -75,13 +70,13 @@ async def test_schedule_routes_require_valid_active_user_jwt(
         "/api/v1/schedule/day", headers={"Authorization": "Bearer invalid"}
     )
     inactive = await client.get(
-        "/api/v1/schedule/day", headers=_auth_header(inactive_teacher)
+        "/api/v1/schedule/day", headers=auth_headers(inactive_teacher)
     )
     unsupported_role = await client.get(
-        "/api/v1/schedule/day", headers=_auth_header(admin)
+        "/api/v1/schedule/day", headers=auth_headers(admin)
     )
     unlinked = await client.get(
-        "/api/v1/schedule/day", headers=_auth_header(unlinked_student)
+        "/api/v1/schedule/day", headers=auth_headers(unlinked_student)
     )
 
     assert missing.status_code == 401
@@ -100,7 +95,7 @@ async def test_day_default_and_explicit_week_date_use_viewer_timezone(
     fixed_schedule_clock: datetime,
 ) -> None:
     teacher = await _user(db_session, Roles.TEACHER, timezone="Asia/Bangkok")
-    headers = _auth_header(teacher)
+    headers = auth_headers(teacher)
 
     today = await client.get("/api/v1/schedule/day", headers=headers)
     current_week = await client.get("/api/v1/schedule/week", headers=headers)
@@ -157,7 +152,7 @@ async def test_dst_day_and_week_bounds_and_start_date_filter_over_http(
         ]
     )
     await db_session.commit()
-    headers = _auth_header(teacher)
+    headers = auth_headers(teacher)
     monkeypatch.setitem(
         app.dependency_overrides,
         get_schedule_clock,
@@ -198,11 +193,11 @@ async def test_schedule_route_serializes_automatic_break_parent_reference(
 
     teacher_response = await client.get(
         "/api/v1/schedule/day?date=2026-10-19",
-        headers=_auth_header(teacher),
+        headers=auth_headers(teacher),
     )
     student_response = await client.get(
         "/api/v1/schedule/day?date=2026-10-19",
-        headers=_auth_header(student),
+        headers=auth_headers(student),
     )
 
     assert teacher_response.status_code == 200, teacher_response.text
@@ -260,7 +255,7 @@ async def test_invalid_recurrence_data_returns_explicit_http_error_not_partial_s
 
     response = await client.get(
         "/api/v1/schedule/day?date=2026-10-19",
-        headers=_auth_header(teacher),
+        headers=auth_headers(teacher),
     )
 
     assert response.status_code == 422

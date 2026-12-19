@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
+from tests.auth_support import bearer_headers
 
 
 async def _register_and_login(
@@ -30,10 +31,6 @@ async def _register_and_login(
     return user_id, login.json()["access_token"]
 
 
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def _teacher_with_students(
     client: AsyncClient, suffix: str
 ) -> tuple[str, str, list[tuple[str, str]]]:
@@ -43,7 +40,7 @@ async def _teacher_with_students(
     profile = await client.post(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
         json={"code": f"join-{suffix}"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert profile.status_code == 201, profile.text
 
@@ -55,7 +52,7 @@ async def _teacher_with_students(
         linked = await client.post(
             "/api/v1/auth/me/teacher",
             json={"teacher_code": f"join-{suffix}"},
-            headers=_headers(student_token),
+            headers=bearer_headers(student_token),
         )
         assert linked.status_code == 200, linked.text
         students.append((student_id, student_token))
@@ -71,8 +68,8 @@ async def test_students_cannot_mutate_other_students_events_but_teacher_can_reas
     )
     student_a_id, student_a_token = students[0]
     student_b_id, _ = students[1]
-    teacher_headers = _headers(teacher_token)
-    student_a_headers = _headers(student_a_token)
+    teacher_headers = bearer_headers(teacher_token)
+    student_a_headers = bearer_headers(student_a_token)
 
     one_off = await client.post(
         "/api/v1/lessons/",
@@ -181,7 +178,7 @@ async def test_students_cannot_mutate_other_students_events_but_teacher_can_reas
     assert other_teacher_id != teacher_id
     unrelated_delete = await client.delete(
         f"/api/v1/recurrent-lessons/{recurring_id}",
-        headers=_headers(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     assert unrelated_delete.status_code == 403
 
@@ -194,8 +191,8 @@ async def test_student_can_manage_own_lesson_and_vacation_but_not_breaks(
     )
     student_id, student_token = students[0]
     other_student_id, _ = students[1]
-    headers = _headers(student_token)
-    teacher_headers = _headers(teacher_token)
+    headers = bearer_headers(student_token)
+    teacher_headers = bearer_headers(teacher_token)
 
     lesson = await client.post(
         "/api/v1/lessons/",
@@ -356,7 +353,7 @@ async def test_domain_event_kinds_reject_spoofed_payloads_and_cross_domain_ids(
     _, teacher_token = await _register_and_login(
         client, "event-kind-teacher@test.com", "TEACHER"
     )
-    headers = _headers(teacher_token)
+    headers = bearer_headers(teacher_token)
     me = await client.get("/api/v1/auth/me", headers=headers)
     teacher_id = me.json()["id"]
 

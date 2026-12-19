@@ -50,6 +50,7 @@ services:
     volumes:
       - ./backend:/app/backend
       - ./telegram:/app/telegram
+      - ./i18n:/app/i18n
       - ./templates:/app/templates
       - ./static:/app/static
       - ./alembic:/app/alembic
@@ -79,6 +80,7 @@ services:
       NOTIFICATIONS_PRODUCER_POLL_SECONDS: ${NOTIFICATIONS_PRODUCER_POLL_SECONDS:-30}
     volumes:
       - ./backend:/app/backend
+      - ./i18n:/app/i18n
     depends_on:
       app:
         condition: service_healthy

@@ -1,5 +1,7 @@
 from httpx import AsyncClient
 
+from tests.auth_support import bearer_headers
+
 
 async def _register_and_login(
     client: AsyncClient, email: str, role: str
@@ -25,10 +27,6 @@ async def _register_and_login(
     return user_id, token
 
 
-def _auth_header(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> None:
     """End-to-end smoke test exercising Tasks 1-4: teacher/student linking,
     role-aware teacher_id resolution, the self-conflict update fix, and the
@@ -41,7 +39,7 @@ async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> No
     profile_resp = await client.post(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
         json={"code": "JOINCODE1"},
-        headers=_auth_header(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert profile_resp.status_code == 201, profile_resp.text
 
@@ -51,7 +49,7 @@ async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> No
     link_resp = await client.post(
         "/api/v1/auth/me/teacher",
         json={"teacher_code": "JOINCODE1"},
-        headers=_auth_header(student_token),
+        headers=bearer_headers(student_token),
     )
     assert link_resp.status_code == 200, link_resp.text
 
@@ -64,7 +62,7 @@ async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> No
             "user_id": student_id,
             "event_type": "LESSON",
         },
-        headers=_auth_header(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert create_resp.status_code == 201, create_resp.text
     lesson_id = create_resp.json()["id"]
@@ -79,7 +77,7 @@ async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> No
             "user_id": student_id,
             "event_type": "LESSON",
         },
-        headers=_auth_header(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert update_resp.status_code == 200, update_resp.text
 
@@ -95,19 +93,19 @@ async def test_lesson_lifecycle_with_ownership_checks(client: AsyncClient) -> No
             "user_id": student_id,
             "event_type": "LESSON",
         },
-        headers=_auth_header(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     assert idor_update_resp.status_code == 403, idor_update_resp.text
 
     idor_delete_resp = await client.delete(
         f"/api/v1/lessons/{lesson_id}",
-        headers=_auth_header(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     assert idor_delete_resp.status_code == 403, idor_delete_resp.text
 
     # The legitimate owner can still delete their own lesson.
     delete_resp = await client.delete(
         f"/api/v1/lessons/{lesson_id}",
-        headers=_auth_header(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert delete_resp.status_code == 204, delete_resp.text

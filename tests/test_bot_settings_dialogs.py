@@ -1,12 +1,11 @@
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
-from itertools import count
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from telegram.api import BackendClient, Registration, SessionView
+from telegram.api import BackendClient
 from telegram.api.models.notifications import (
     AcknowledgeRequest,
     AcknowledgeResponse,
@@ -14,43 +13,7 @@ from telegram.api.models.notifications import (
 )
 from telegram.notifications.worker import NotificationWorker
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
-
-_TELEGRAM_IDS = count(5_800_000_000, 2)
-
-
-async def _register_teacher(
-    client: httpx.AsyncClient, bot_service_key: str
-) -> tuple[BackendClient, SessionView, int]:
-    api = BackendClient(client, bot_service_key)
-    telegram_id = next(_TELEGRAM_IDS)
-    view = await api.register(
-        Registration(
-            telegram_user_id=telegram_id,
-            telegram_private_chat_id=telegram_id,
-            full_name="Settings Teacher",
-            role="TEACHER",
-            timezone="UTC",
-        )
-    )
-    return api, view, telegram_id
-
-
-async def _register_student(
-    api: BackendClient, teacher_code: str
-) -> tuple[int, SessionView]:
-    telegram_id = next(_TELEGRAM_IDS)
-    view = await api.register(
-        Registration(
-            telegram_user_id=telegram_id,
-            telegram_private_chat_id=telegram_id,
-            full_name="Settings Student",
-            role="STUDENT",
-            timezone="UTC",
-            teacher_code=teacher_code,
-        )
-    )
-    return telegram_id, view
+from tests.bot_support import BotDriver, close_bot, register_student, register_teacher
 
 
 async def _make_bot(
@@ -100,11 +63,6 @@ async def _make_bot(
     return driver, api, http, requests
 
 
-async def _close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
-    await driver.close()
-    await http.aclose()
-
-
 async def _open_settings(driver: BotDriver) -> None:
     await driver.text("/settings")
 
@@ -116,7 +74,7 @@ def _request_body(request: httpx.Request) -> dict:
 async def test_teacher_edits_account_and_merged_profile_fields_without_touching_code(
     client, bot_service_key
 ) -> None:
-    _registration_api, registered, telegram_user_id = await _register_teacher(
+    _registration_api, registered, telegram_user_id = await register_teacher(
         client, bot_service_key
     )
     driver, api, http, requests = await _make_bot(
@@ -227,7 +185,7 @@ async def test_teacher_edits_account_and_merged_profile_fields_without_touching_
             ).query
         )["start"] == [invitation_before]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only(
@@ -237,9 +195,9 @@ async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only
         registration_api,
         registered_teacher,
         _teacher_telegram_id,
-    ) = await _register_teacher(client, bot_service_key)
+    ) = await register_teacher(client, bot_service_key)
     teacher_code = registered_teacher.teacher.code
-    telegram_id, registered_student = await _register_student(
+    telegram_id, registered_student = await register_student(
         registration_api, teacher_code
     )
     driver, api, http, requests = await _make_bot(client, bot_service_key, telegram_id)
@@ -290,16 +248,16 @@ async def test_student_reminder_units_and_null_disable_are_saved_as_profile_only
         }
         assert registered_student.account.teacher_id == registered_teacher.account.id
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_homework_push_toggles_save_only_their_own_profile_field(
     client, bot_service_key
 ) -> None:
-    registration_api, registered_teacher, teacher_telegram_id = await _register_teacher(
+    registration_api, registered_teacher, teacher_telegram_id = await register_teacher(
         client, bot_service_key
     )
-    student_telegram_id, _registered_student = await _register_student(
+    student_telegram_id, _registered_student = await register_student(
         registration_api, registered_teacher.teacher.code
     )
     teacher_driver, teacher_api, teacher_http, teacher_requests = await _make_bot(
@@ -362,14 +320,14 @@ async def test_homework_push_toggles_save_only_their_own_profile_field(
             _registered_student.student.notification_homework
         )
     finally:
-        await _close_bot(teacher_driver, teacher_http)
-        await _close_bot(student_driver, student_http)
+        await close_bot(teacher_driver, teacher_http)
+        await close_bot(student_driver, student_http)
 
 
 async def test_notification_send_preserves_an_active_settings_draft(
     client, bot_service_key
 ) -> None:
-    _registration_api, _registered, telegram_id = await _register_teacher(
+    _registration_api, _registered, telegram_id = await register_teacher(
         client, bot_service_key
     )
     driver, api, http, _requests = await _make_bot(client, bot_service_key, telegram_id)
@@ -422,13 +380,13 @@ async def test_notification_send_preserves_an_active_settings_draft(
         updated = await api.view(telegram_id, telegram_id)
         assert updated.account.timezone == "Europe/Paris"
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_settings_cancel_discards_draft_and_expired_token_renews_safely(
     client, bot_service_key
 ) -> None:
-    _, _registered, telegram_id = await _register_teacher(client, bot_service_key)
+    _, _registered, telegram_id = await register_teacher(client, bot_service_key)
     driver, api, http, requests = await _make_bot(client, bot_service_key, telegram_id)
     try:
         await _open_settings(driver)
@@ -458,13 +416,13 @@ async def test_settings_cancel_discards_draft_and_expired_token_renews_safely(
         assert _request_body(patch_requests[0]) == {"timezone": "Europe/Berlin"}
         assert _request_body(patch_requests[1]) == {"timezone": "Europe/Berlin"}
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_settings_write_with_lost_response_is_not_replayed(
     client, bot_service_key
 ) -> None:
-    _, registered, telegram_id = await _register_teacher(client, bot_service_key)
+    _, registered, telegram_id = await register_teacher(client, bot_service_key)
     driver, api, http, requests = await _make_bot(
         client,
         bot_service_key,
@@ -514,13 +472,13 @@ async def test_settings_write_with_lost_response_is_not_replayed(
             driver.session.last_message.text
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failure(
     client, bot_service_key
 ) -> None:
-    _, _registered, telegram_id = await _register_teacher(client, bot_service_key)
+    _, _registered, telegram_id = await register_teacher(client, bot_service_key)
     driver, api, http, requests = await _make_bot(
         client,
         bot_service_key,
@@ -560,4 +518,4 @@ async def test_profile_save_does_not_claim_refresh_succeeded_after_partial_failu
         updated = await api.view(telegram_id, telegram_id)
         assert updated.teacher.lesson_length == 55
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)

@@ -66,7 +66,7 @@ changing API contracts, scheduling rules, stored data, or Telegram behavior.
   requirements. Similar SQL alone does not establish interchangeable policy.
 - Existing domain-specific lesson/break/vacation dependencies and validators
   are imported by their routers. The generic
-  [event dependency aliases](../../backend/events/dependencies.py) have no
+  `backend/events/dependencies.py` aliases (since removed) had no
   consumers in the inspected backend/tests. Do not activate them, remove the
   working domain wrappers, or launch unrelated dead-code cleanup.
 - Existing tests are substantial: real ASGI/SQLite integration,

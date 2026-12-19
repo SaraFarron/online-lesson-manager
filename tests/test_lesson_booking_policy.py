@@ -59,7 +59,6 @@ async def _teacher_with_student(
     return teacher, student
 
 
-@pytest.mark.asyncio
 async def test_omitted_lesson_end_uses_configured_duration(
     db_session: AsyncSession,
 ) -> None:
@@ -77,7 +76,6 @@ async def test_omitted_lesson_end_uses_configured_duration(
     assert event.end == (start + timedelta(minutes=60)).replace(tzinfo=None)
 
 
-@pytest.mark.asyncio
 async def test_student_cannot_select_non_default_lesson_duration(
     db_session: AsyncSession,
 ) -> None:
@@ -98,7 +96,6 @@ async def test_student_cannot_select_non_default_lesson_duration(
     assert await db_session.scalar(select(func.count()).select_from(Event)) == 0
 
 
-@pytest.mark.asyncio
 async def test_teacher_can_select_non_default_duration(
     db_session: AsyncSession,
 ) -> None:
@@ -120,7 +117,6 @@ async def test_teacher_can_select_non_default_duration(
     assert event.end == (start + timedelta(minutes=75)).replace(tzinfo=None)
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("start", "end", "message"),
     [
@@ -169,7 +165,6 @@ async def test_lesson_must_fit_teacher_work_day(
         )
 
 
-@pytest.mark.asyncio
 async def test_lesson_ending_exactly_at_work_end_is_allowed(
     db_session: AsyncSession,
 ) -> None:
@@ -205,7 +200,6 @@ async def _create_lesson(
     )
 
 
-@pytest.mark.asyncio
 async def test_daily_limit_counts_teacher_personal_and_student_lessons(
     db_session: AsyncSession,
 ) -> None:
@@ -225,7 +219,6 @@ async def test_daily_limit_counts_teacher_personal_and_student_lessons(
         )
 
 
-@pytest.mark.asyncio
 async def test_daily_limit_excludes_breaks_and_vacations(
     db_session: AsyncSession,
 ) -> None:
@@ -261,7 +254,6 @@ async def test_daily_limit_excludes_breaks_and_vacations(
     assert candidate.start == datetime(2026, 10, 26, 12)
 
 
-@pytest.mark.asyncio
 async def test_one_off_update_excludes_the_event_being_replaced(
     db_session: AsyncSession,
 ) -> None:
@@ -288,7 +280,6 @@ async def test_one_off_update_excludes_the_event_being_replaced(
     assert updated.start == datetime(2026, 10, 26, 10)
 
 
-@pytest.mark.asyncio
 async def test_consecutive_limit_includes_exact_configured_gap(
     db_session: AsyncSession,
 ) -> None:
@@ -316,7 +307,6 @@ async def test_consecutive_limit_includes_exact_configured_gap(
     assert allowed.start == datetime(2026, 10, 26, 11, 11)
 
 
-@pytest.mark.asyncio
 async def test_zero_break_joins_only_exactly_adjacent_lessons(
     db_session: AsyncSession,
 ) -> None:
@@ -341,7 +331,6 @@ async def test_zero_break_joins_only_exactly_adjacent_lessons(
     assert allowed.start == datetime(2026, 10, 26, 10, 1)
 
 
-@pytest.mark.asyncio
 async def test_daily_limit_groups_by_teacher_local_date_near_utc_midnight(
     db_session: AsyncSession,
 ) -> None:
@@ -362,7 +351,6 @@ async def test_daily_limit_groups_by_teacher_local_date_near_utc_midnight(
         )
 
 
-@pytest.mark.asyncio
 async def test_daily_limit_groups_by_teacher_local_date_across_dst_transition(
     db_session: AsyncSession,
 ) -> None:
@@ -384,7 +372,6 @@ async def test_daily_limit_groups_by_teacher_local_date_across_dst_transition(
         )
 
 
-@pytest.mark.asyncio
 async def test_recurrence_update_excludes_its_series_and_ignores_canceled_days(
     db_session: AsyncSession,
 ) -> None:
@@ -446,7 +433,6 @@ async def test_recurrence_update_excludes_its_series_and_ignores_canceled_days(
     assert cancellation.start == datetime(2026, 11, 2, 9)
 
 
-@pytest.mark.asyncio
 async def test_recurring_lesson_checks_every_occurrence(
     db_session: AsyncSession,
 ) -> None:
@@ -473,8 +459,6 @@ async def test_recurring_lesson_checks_every_occurrence(
         )
 
 
-@pytest.mark.asyncio
-@pytest.mark.asyncio
 async def test_open_ended_lesson_still_enforces_teacher_work_hours(
     db_session: AsyncSession,
 ) -> None:
@@ -548,7 +532,6 @@ async def _register_and_login(
     return registered.json()["id"], f"Bearer {logged_in.json()['access_token']}"
 
 
-@pytest.mark.asyncio
 async def test_api_uses_default_duration_and_actor_specific_duration_rules(
     client: AsyncClient,
 ) -> None:

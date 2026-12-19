@@ -1,4 +1,3 @@
-from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -11,11 +10,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.models import StudentProfile, User
-from backend.auth.utils import create_access_token
 from backend.constants import EventType
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.events.time_utils import to_storage_utc
-from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.constants import (
     MAX_ASSIGNMENT_ATTACHMENT_BYTES,
     MAX_ATTACHMENT_BYTES,
@@ -23,19 +20,9 @@ from backend.homework.constants import (
 from backend.homework.models import Homework, HomeworkAttachment
 from backend.homework.schemas import HomeworkCreate
 from backend.homework.services.assignments import create_assignment
-from backend.main import app
 from backend.notifications.constants import NotificationType
 from backend.notifications.models import NotificationIntent
-
-
-@pytest.fixture
-def homework_storage(tmp_path: Path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
+from tests.auth_support import auth_headers
 
 
 async def _user(session: AsyncSession, role: str = "TEACHER") -> User:
@@ -56,11 +43,6 @@ async def _linked_pair(session: AsyncSession) -> tuple[User, User]:
     student.teacher_id = teacher.id
     await session.commit()
     return teacher, student
-
-
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _idempotency(key: UUID) -> dict[str, str]:
@@ -111,7 +93,7 @@ async def test_create_text_only_assignment_and_reconcile_retries(
     teacher, student = await _linked_pair(db_session)
     operation_key = uuid4()
     payload = {"student_id": str(student.id), "text": "Read chapter 3"}
-    headers = {**_auth(teacher), **_idempotency(operation_key)}
+    headers = {**auth_headers(teacher), **_idempotency(operation_key)}
 
     created = await client.post(
         "/api/v1/homework/assignments", headers=headers, json=payload
@@ -136,7 +118,7 @@ async def test_create_text_only_assignment_and_reconcile_retries(
 
     empty = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={"student_id": str(student.id)},
     )
     assert empty.status_code == 422
@@ -151,13 +133,13 @@ async def test_create_file_only_and_mixed_assignments(
 
     staged_file = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         files={"file": ("lesson.pdf", b"lesson material")},
     )
     assert staged_file.status_code == 201
     file_only = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={
             "student_id": str(student.id),
             "attachment_ids": [staged_file.json()["id"]],
@@ -168,12 +150,12 @@ async def test_create_file_only_and_mixed_assignments(
 
     staged_mixed = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         files={"file": ("diagram.png", b"diagram")},
     )
     mixed = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={
             "student_id": str(student.id),
             "text": "Explain this diagram",
@@ -196,7 +178,7 @@ async def test_create_file_only_and_mixed_assignments(
     assert linked[0].staged_until is None
     download = await client.get(
         f"/api/v1/homework/attachments/{linked[0].id}",
-        headers=_auth(student),
+        headers=auth_headers(student),
     )
     assert download.status_code == 200
     assert download.content == b"lesson material"
@@ -211,21 +193,21 @@ async def test_assignment_rejects_unlinked_students_and_foreign_uploads(
     other_teacher, other_student = await _linked_pair(db_session)
     staged = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(other_teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(other_teacher), **_idempotency(uuid4())},
         files={"file": ("foreign.txt", b"private")},
     )
     attachment_id = staged.json()["id"]
 
     unlinked_student = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={"student_id": str(other_student.id), "text": "Not allowed"},
     )
     assert unlinked_student.status_code == 403
 
     foreign_upload = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={
             "student_id": str(student.id),
             "attachment_ids": [attachment_id],
@@ -239,7 +221,7 @@ async def test_assignment_rejects_unlinked_students_and_foreign_uploads(
 
     student_attempt = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(student), **_idempotency(uuid4())},
+        headers={**auth_headers(student), **_idempotency(uuid4())},
         json={"student_id": str(student.id), "text": "Not a teacher"},
     )
     assert student_attempt.status_code == 403
@@ -316,7 +298,7 @@ async def test_lesson_reference_requires_an_active_exact_lesson_occurrence(
     for reference in valid_references:
         response = await client.post(
             "/api/v1/homework/assignments",
-            headers={**_auth(teacher), **_idempotency(uuid4())},
+            headers={**auth_headers(teacher), **_idempotency(uuid4())},
             json={
                 "student_id": str(student.id),
                 "text": "Prepare for the lesson",
@@ -360,7 +342,7 @@ async def test_lesson_reference_requires_an_active_exact_lesson_occurrence(
     for reference in invalid_references:
         response = await client.post(
             "/api/v1/homework/assignments",
-            headers={**_auth(teacher), **_idempotency(uuid4())},
+            headers={**auth_headers(teacher), **_idempotency(uuid4())},
             json={
                 "student_id": str(student.id),
                 "text": "Invalid lesson reference",
@@ -394,7 +376,7 @@ async def test_assignment_enforces_five_file_and_fifty_mib_limits(
     ]
     accepted = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={
             "student_id": str(student.id),
             "attachment_ids": [str(item.id) for item in exact_limit],
@@ -413,7 +395,7 @@ async def test_assignment_enforces_five_file_and_fifty_mib_limits(
     ]
     rejected = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={
             "student_id": str(student.id),
             "attachment_ids": [str(item.id) for item in over_limit],
@@ -430,7 +412,7 @@ async def test_assignment_enforces_five_file_and_fifty_mib_limits(
     too_many_ids = [str(uuid4()) for _ in range(6)]
     too_many = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), **_idempotency(uuid4())},
+        headers={**auth_headers(teacher), **_idempotency(uuid4())},
         json={"student_id": str(student.id), "attachment_ids": too_many_ids},
     )
     assert too_many.status_code == 422

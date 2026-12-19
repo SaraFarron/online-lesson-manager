@@ -213,8 +213,6 @@ async def get_managed_event(
         session, actor, teacher_id, event.user_id, EventType(event.event_type)
     )
     if isinstance(event, Event):
-        if is_recurrent:
-            raise ValidationError("Recurring event not found")
         visibility = await _one_off_visibility(session, event)
         return EventManagementDetail(
             id=event.id,
@@ -230,8 +228,6 @@ async def get_managed_event(
             revision=build_event_revision(event, ()),
         )
 
-    if not is_recurrent:
-        raise ValidationError("One-off event not found")
     try:
         recurrence_mode = RecurrenceMode(event.recurrence_mode)
     except ValueError as exc:

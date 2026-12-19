@@ -46,7 +46,7 @@ async def register_page(request: Request) -> HTMLResponse:
 
 
 @htmx_router.get("/server-time", response_class=HTMLResponse)
-async def server_time(request: Request) -> HTMLResponse:  # noqa: ARG001
+async def server_time() -> HTMLResponse:
     """HTMX fragment: returns a small HTML snippet, not a full page."""
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
     return HTMLResponse(

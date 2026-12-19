@@ -3,6 +3,7 @@ from unicodedata import category
 
 from i18n import t
 from telegram.api.models.notifications import ClaimedNotification
+from telegram.shared.utf16 import split_utf16
 
 MAX_TELEGRAM_TEXT_UNITS = 4096
 MAX_PAGE_BODY_UNITS = 3900
@@ -22,7 +23,7 @@ def render_notification(notification: ClaimedNotification) -> list[str]:
     body = "\n".join(_telegram_safe_text(line) for line in notification.content)
     if not body:
         body = t("notification.open_instruction")
-    chunks = _split_utf16(body, MAX_PAGE_BODY_UNITS)
+    chunks = split_utf16(body, MAX_PAGE_BODY_UNITS)
     total = len(chunks)
     pages: list[str] = []
     for index, chunk in enumerate(chunks, start=1):
@@ -42,21 +43,6 @@ def render_notification(notification: ClaimedNotification) -> list[str]:
             raise RuntimeError("Rendered notification exceeds Telegram's text limit")
         pages.append(rendered)
     return pages
-
-
-def _split_utf16(value: str, limit: int) -> list[str]:
-    chunks: list[str] = []
-    start = 0
-    units = 0
-    for index, character in enumerate(value):
-        character_units = 2 if ord(character) > 0xFFFF else 1
-        if units + character_units > limit:
-            chunks.append(value[start:index])
-            start = index
-            units = 0
-        units += character_units
-    chunks.append(value[start:])
-    return chunks
 
 
 def _utf16_length(value: str) -> int:

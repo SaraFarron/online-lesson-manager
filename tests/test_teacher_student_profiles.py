@@ -12,14 +12,9 @@ from backend.auth.models import (
     StudentTeacherRelationship,
     User,
 )
-from backend.auth.utils import create_access_token
 from backend.events.models import Event
 from backend.homework.models import Homework
-
-
-def _headers(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
+from tests.auth_support import auth_headers
 
 
 async def _teacher(session: AsyncSession, name: str) -> User:
@@ -128,7 +123,7 @@ async def test_active_profile_has_minimal_summary_and_latest_ten_actions(
 
     response = await client.get(
         f"/api/v1/auth/teacher/students/profiles/{student.id}",
-        headers=_headers(teacher),
+        headers=auth_headers(teacher),
     )
     assert response.status_code == 200, response.text
     profile = response.json()
@@ -170,12 +165,12 @@ async def test_active_profile_has_minimal_summary_and_latest_ten_actions(
 
     owner_profile = await client.get(
         f"/api/v1/auth/users/{student.id}/student-profile",
-        headers=_headers(teacher),
+        headers=auth_headers(teacher),
     )
     assert owner_profile.status_code == 403
     student_access = await client.get(
         f"/api/v1/auth/teacher/students/profiles/{student.id}",
-        headers=_headers(student),
+        headers=auth_headers(student),
     )
     assert student_access.status_code == 403
 
@@ -244,7 +239,7 @@ async def test_former_profile_history_is_scoped_to_its_relationship(
 
     former_list = await client.get(
         "/api/v1/auth/teacher/former-students",
-        headers=_headers(former_teacher),
+        headers=auth_headers(former_teacher),
     )
     assert former_list.status_code == 200, former_list.text
     assert former_list.json()["total"] == 1
@@ -264,7 +259,7 @@ async def test_former_profile_history_is_scoped_to_its_relationship(
 
     former_profile = await client.get(
         f"/api/v1/auth/teacher/former-students/{former_relationship.id}",
-        headers=_headers(former_teacher),
+        headers=auth_headers(former_teacher),
     )
     assert former_profile.status_code == 200, former_profile.text
     assert [item["action_type"] for item in former_profile.json()["actions"]] == [
@@ -274,7 +269,7 @@ async def test_former_profile_history_is_scoped_to_its_relationship(
 
     current_profile = await client.get(
         f"/api/v1/auth/teacher/students/profiles/{student.id}",
-        headers=_headers(new_teacher),
+        headers=auth_headers(new_teacher),
     )
     assert current_profile.status_code == 200, current_profile.text
     assert current_profile.json()["relationship_id"] == str(current_relationship.id)
@@ -285,17 +280,17 @@ async def test_former_profile_history_is_scoped_to_its_relationship(
     for teacher in (new_teacher, unrelated_teacher):
         denied = await client.get(
             f"/api/v1/auth/teacher/former-students/{former_relationship.id}",
-            headers=_headers(teacher),
+            headers=auth_headers(teacher),
         )
         assert denied.status_code == 404
     former_active_lookup = await client.get(
         f"/api/v1/auth/teacher/students/profiles/{student.id}",
-        headers=_headers(former_teacher),
+        headers=auth_headers(former_teacher),
     )
     assert former_active_lookup.status_code == 404
     student_access = await client.get(
         "/api/v1/auth/teacher/former-students",
-        headers=_headers(student),
+        headers=auth_headers(student),
     )
     assert student_access.status_code == 403
 
@@ -333,7 +328,7 @@ async def test_profile_roster_queries_are_bounded_and_paged(
         response = await client.get(
             "/api/v1/auth/teacher/students/profiles",
             params={"skip": 5, "limit": 7},
-            headers=_headers(teacher),
+            headers=auth_headers(teacher),
         )
     finally:
         event.remove(engine, "before_cursor_execute", count_statement)

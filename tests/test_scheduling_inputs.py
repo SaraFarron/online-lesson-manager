@@ -12,8 +12,8 @@ from telegram.api import (
 )
 from telegram.shared.inputs import (
     combine_schedule_date_time,
-    format_compact_schedule_date,
     format_duration,
+    format_human_date,
     format_human_datetime,
     format_human_datetime_in_timezone,
     format_local_interval,
@@ -184,11 +184,21 @@ def test_human_datetime_helpers_keep_dates_compact_and_years_unambiguous() -> No
         == "31 декабря 23:30 - 1 января (2027) 0:30"
     )
     assert (
-        format_compact_schedule_date(date(2026, 11, 5), reference_date=reference_date)
+        format_human_date(
+            date(2026, 11, 5),
+            reference_date=reference_date,
+            short_month=True,
+            weekday=True,
+        )
         == "Чт, 5 нояб."
     )
     assert (
-        format_compact_schedule_date(date(2027, 11, 5), reference_date=reference_date)
+        format_human_date(
+            date(2027, 11, 5),
+            reference_date=reference_date,
+            short_month=True,
+            weekday=True,
+        )
         == "Пт, 5 нояб. (2027)"
     )
 

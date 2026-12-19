@@ -16,7 +16,6 @@ from backend.auth.models import (
     TeacherProfile,
     User,
 )
-from backend.auth.utils import create_access_token
 from i18n import plural, t
 from telegram.api import (
     BackendClient,
@@ -25,7 +24,8 @@ from telegram.api import (
     TeacherStudentProfileDetail,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
+from tests.auth_support import auth_headers
+from tests.bot_support import BotDriver, button_labels
 
 TEACHER_TELEGRAM_ID = 5_730_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
@@ -56,11 +56,6 @@ REMOVAL_RESULT_PREFIX = t("bot.profiles.result_text", removed_at="", one_off=0).
     ":"
 )[0]
 Forward = Callable[[httpx.Request], Awaitable[httpx.Response]]
-
-
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _seed_teacher_and_student(
@@ -135,7 +130,7 @@ async def _create_homework(
 ) -> UUID:
     response = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(teacher), "Idempotency-Key": str(uuid4())},
         json={"student_id": str(student.id), "text": text, "attachment_ids": []},
     )
     assert response.status_code == 201, response.text
@@ -174,13 +169,6 @@ def _button_with_prefix(driver: BotDriver, prefix: str) -> str:
     return match
 
 
-def _button_labels(driver: BotDriver) -> list[str]:
-    assert driver.session.last_message is not None
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
-
-
 def _row_sizes(driver: BotDriver) -> list[int]:
     assert driver.session.last_message is not None
     markup = driver.session.last_message.reply_markup
@@ -193,7 +181,6 @@ async def _close(driver: BotDriver, http: httpx.AsyncClient) -> None:
     await http.aclose()
 
 
-@pytest.mark.asyncio
 async def test_teacher_profile_removal_and_former_homework_flow(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -224,7 +211,7 @@ async def test_teacher_profile_removal_and_former_homework_flow(
     forged_student_action: str | None = None
     try:
         await teacher_driver.text("/start")
-        assert t("bot.home.students_button") in _button_labels(teacher_driver)
+        assert t("bot.home.students_button") in button_labels(teacher_driver)
         forged_student_action = teacher_driver.callback_data(
             t("bot.home.students_button")
         )
@@ -240,8 +227,8 @@ async def test_teacher_profile_removal_and_former_homework_flow(
             t("shared.page_label", page=1, pages=1)
             not in teacher_driver.session.last_message.text
         )
-        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
-        assert "Alice Learner" in _button_labels(teacher_driver)
+        assert t("bot.profiles.former_list_title") not in button_labels(teacher_driver)
+        assert "Alice Learner" in button_labels(teacher_driver)
         assert "• Alice Learner" in teacher_driver.session.last_message.text
         assert (
             t("bot.homework.status_incomplete")
@@ -269,8 +256,8 @@ async def test_teacher_profile_removal_and_former_homework_flow(
         await teacher_driver.click(
             _button_with_prefix(teacher_driver, "Read the retained")
         )
-        assert t("bot.homework.mark_complete_button") in _button_labels(teacher_driver)
-        assert t("bot.homework.delete_assignment_button") in _button_labels(
+        assert t("bot.homework.mark_complete_button") in button_labels(teacher_driver)
+        assert t("bot.homework.delete_assignment_button") in button_labels(
             teacher_driver
         )
         await teacher_driver.click(t("bot.homework.back_to_homework"))
@@ -298,12 +285,12 @@ async def test_teacher_profile_removal_and_former_homework_flow(
         assert student.teacher_id is None
         assert relationship.removed_at is not None
 
-        assert _button_labels(teacher_driver) == [t("bot.profiles.close_button")]
-        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
+        assert button_labels(teacher_driver) == [t("bot.profiles.close_button")]
+        assert t("bot.profiles.former_list_title") not in button_labels(teacher_driver)
         await teacher_driver.click(t("bot.profiles.close_button"))
         await teacher_driver.click(t("bot.home.students_button"))
         assert t("bot.profiles.no_students") in teacher_driver.session.last_message.text
-        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
+        assert t("bot.profiles.former_list_title") not in button_labels(teacher_driver)
         assert (
             sum(
                 call.__api_method__ == "sendMessage"
@@ -319,15 +306,14 @@ async def test_teacher_profile_removal_and_former_homework_flow(
     )
     try:
         await student_driver.text("/start")
-        assert t("bot.home.students_button") not in _button_labels(student_driver)
+        assert t("bot.home.students_button") not in button_labels(student_driver)
         assert forged_student_action is not None
         await student_driver.click(data=forged_student_action)
-        assert t("bot.home.students_button") not in _button_labels(student_driver)
+        assert t("bot.home.students_button") not in button_labels(student_driver)
     finally:
         await _close(student_driver, student_http)
 
 
-@pytest.mark.asyncio
 async def test_teacher_student_profile_lists_paginate(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -373,7 +359,7 @@ async def test_teacher_student_profile_lists_paginate(
             f"{t('shared.page_label', page=2, pages=2)} {plural('bot.profiles.students_count', 21)}"
             in driver.session.last_message.text
         )
-        assert any("Learner 20" in label for label in _button_labels(driver))
+        assert any("Learner 20" in label for label in button_labels(driver))
         await driver.click(t("shared.slot_previous"))
         assert (
             f"{t('shared.page_label', page=1, pages=2)} {plural('bot.profiles.students_count', 21)}"
@@ -382,12 +368,11 @@ async def test_teacher_student_profile_lists_paginate(
         assert first_student.full_name in driver.session.last_message.text
         await driver.click(first_student.full_name)
         assert HOMEWORK_PREFIX not in driver.session.last_message.text
-        assert t("bot.profiles.view_homework_button") not in _button_labels(driver)
+        assert t("bot.profiles.view_homework_button") not in button_labels(driver)
     finally:
         await _close(driver, driver_http)
 
 
-@pytest.mark.asyncio
 async def test_ambiguous_student_removal_retries_same_operation(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -425,7 +410,7 @@ async def test_ambiguous_student_removal_retries_same_operation(
         assert (
             "результат удаления неизвестен" in driver.session.last_message.text.lower()
         )
-        assert t("bot.profiles.retry_same_button") in _button_labels(driver)
+        assert t("bot.profiles.retry_same_button") in button_labels(driver)
         await db_session.refresh(student)
         assert student.teacher_id is None
         await driver.click(t("bot.profiles.retry_same_button"))
@@ -442,7 +427,6 @@ async def test_ambiguous_student_removal_retries_same_operation(
         await _close(driver, driver_http)
 
 
-@pytest.mark.asyncio
 async def test_profile_history_survives_restart_and_scopes_rejoin(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
@@ -456,7 +440,7 @@ async def test_profile_history_survives_restart_and_scopes_rejoin(
     )
     updated = await client.patch(
         "/api/v1/auth/me",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"full_name": "Updated Learner"},
     )
     assert updated.status_code == 200, updated.text
@@ -495,16 +479,16 @@ async def test_profile_history_survives_restart_and_scopes_rejoin(
     await db_session.commit()
     rejoined = await client.post(
         "/api/v1/auth/me/teacher",
-        headers=_auth(student),
+        headers=auth_headers(student),
         json={"teacher_code": "REJOIN08"},
     )
     assert rejoined.status_code == 200, rejoined.text
     student_id = student.id
     old_teacher_id = teacher.id
     new_teacher_id = new_teacher.id
-    student_headers = _auth(student)
-    old_teacher_headers = _auth(teacher)
-    new_teacher_headers = _auth(new_teacher)
+    student_headers = auth_headers(student)
+    old_teacher_headers = auth_headers(teacher)
+    new_teacher_headers = auth_headers(new_teacher)
     await db_session.refresh(student)
     assert student.teacher_id == new_teacher_id
 

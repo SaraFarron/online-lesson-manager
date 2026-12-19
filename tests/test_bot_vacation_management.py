@@ -25,7 +25,7 @@ from telegram.api import (
     EventWriteResult,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
+from tests.bot_support import BotDriver, button_labels, close_bot
 
 _TELEGRAM_IDS = count(5_700_000_000, 3)
 _TIMEZONE_LABEL = t("bot.home.timezone_line", timezone="").strip()
@@ -165,11 +165,6 @@ async def _make_bot(
     return driver, api, http, requests
 
 
-async def _close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
-    await driver.close()
-    await http.aclose()
-
-
 def _telegram_id(user: User) -> int:
     if user.telegram_user_id is None:
         raise AssertionError("Seeded account must have a Telegram ID")
@@ -254,7 +249,7 @@ async def test_vacation_rejects_end_date_before_start_without_deleting_it(
         assert driver.deleted_message_ids() == [start_message_id]
         assert rejected_message_id not in driver.deleted_message_ids()
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_personal_vacation_picker_is_optional_and_failure_keeps_draft(
@@ -299,7 +294,7 @@ async def test_personal_vacation_picker_is_optional_and_failure_keeps_draft(
         assert vacation.start == datetime(2030, 11, 3, 17)
         assert vacation.end == datetime(2030, 11, 4, 17)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
@@ -327,7 +322,7 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
             "hidden, not erased",
         ):
             assert removed not in review
-        assert "Change start time" not in _labels(driver)
+        assert "Change start time" not in button_labels(driver)
 
         await driver.click(t("bot.vacations.change_assignee_button"))
         await driver.click("Alice Learner")
@@ -399,7 +394,7 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
         )
         assert len(vacations) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_vacation_back_from_end_date_returns_to_start_date_prompt(
@@ -428,7 +423,7 @@ async def test_vacation_back_from_end_date_returns_to_start_date_prompt(
             in driver.session.last_message.text
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_inferred_year_back_restores_existing_vacation_draft(
@@ -459,7 +454,7 @@ async def test_inferred_year_back_restores_existing_vacation_draft(
             for request in requests
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_second_vacation_creation_does_not_reuse_previous_end_date(
@@ -502,7 +497,7 @@ async def test_second_vacation_creation_does_not_reuse_previous_end_date(
             datetime(2030, 11, 6, 17),
         ]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_vacation_keeps_inclusive_end_across_calendar_year(
@@ -528,7 +523,7 @@ async def test_vacation_keeps_inclusive_end_across_calendar_year(
         assert vacation.start == datetime(2030, 12, 30, 17)
         assert vacation.end == datetime(2031, 1, 1, 17)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_vacation_uses_whole_local_days_across_a_dst_change(
@@ -556,7 +551,7 @@ async def test_vacation_uses_whole_local_days_across_a_dst_change(
         assert vacation.start == datetime(2024, 3, 10, 5)
         assert vacation.end == datetime(2024, 3, 11, 4)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_teacher_creates_edits_and_deletes_student_vacation(
@@ -711,9 +706,9 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
         assert await db_session.get(RecurrentEvent, cancelled_series.id) is not None
         _assert_same_message(driver)
     finally:
-        await _close_bot(driver, http)
-        await _close_bot(student_bot, student_http)
-        await _close_bot(other_bot, other_http)
+        await close_bot(driver, http)
+        await close_bot(student_bot, student_http)
+        await close_bot(other_bot, other_http)
 
 
 async def test_teacher_personal_vacation_hides_the_roster_and_students_cannot_manage_it(
@@ -788,8 +783,8 @@ async def test_teacher_personal_vacation_hides_the_roster_and_students_cannot_ma
         assert _schedule_items(student_schedule) == []
         _assert_same_message(driver)
     finally:
-        await _close_bot(driver, http)
-        await _close_bot(student_driver, student_http)
+        await close_bot(driver, http)
+        await close_bot(student_driver, student_http)
 
 
 async def test_student_creates_own_vacation_and_unknown_create_is_not_replayed(
@@ -863,7 +858,7 @@ async def test_student_creates_own_vacation_and_unknown_create_is_not_replayed(
         assert cross_student.value.status == 403
         _assert_same_message(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 def _assert_same_message(driver: BotDriver) -> None:
@@ -876,12 +871,6 @@ def _assert_same_message(driver: BotDriver) -> None:
     assert {call.model_dump().get("message_id") for call in edited} == {
         driver.session.last_message.message_id
     }
-
-
-def _labels(driver: BotDriver) -> list[str]:
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
 
 
 async def test_vacation_list_and_assignee_picker_use_one_button_per_row(
@@ -928,7 +917,7 @@ async def test_vacation_list_and_assignee_picker_use_one_button_per_row(
         ]
         assert [["Alice Learner"], ["Bob Learner"]] == picker_rows[:2]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_vacation_list_hides_finished_vacations(
@@ -960,11 +949,11 @@ async def test_vacation_list_hides_finished_vacations(
     )
     try:
         await _open_vacations(driver)
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert not any(label.startswith("Alice Learner") for label in labels)
         assert any(label.startswith("Bob Learner") for label in labels)
         assert any(
             request.url.path == "/api/v1/vacations/upcoming" for request in requests
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)

@@ -222,4 +222,3 @@ class EventExistsValidator:
 
 
 default_event_validator = EventValidator()
-exists_event_validator = EventExistsValidator()

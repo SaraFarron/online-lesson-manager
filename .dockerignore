@@ -11,5 +11,8 @@ homework-storage/
 .ruff_cache
 .pytest_cache
 .vscode
+docs/
+.github/
+todo.txt
 tests
 dist

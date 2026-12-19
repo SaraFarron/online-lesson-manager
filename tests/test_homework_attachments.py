@@ -1,7 +1,7 @@
 import asyncio
 import os
 import stat
-from collections.abc import AsyncIterator, Generator
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -17,7 +17,6 @@ from starlette.requests import ClientDisconnect
 import backend.homework.router as homework_router_module
 import backend.homework.services.attachments as homework_service_module
 from backend.auth.models import User
-from backend.auth.utils import create_access_token
 from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.constants import STAGED_ATTACHMENT_TTL
 from backend.homework.models import Homework, HomeworkAttachment
@@ -27,16 +26,7 @@ from backend.homework.services.attachments import (
     stream_attachment,
 )
 from backend.main import app
-
-
-@pytest.fixture
-def homework_storage(tmp_path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
+from tests.auth_support import auth_headers
 
 
 async def _user(session: AsyncSession, role: str = "TEACHER") -> User:
@@ -51,10 +41,6 @@ async def _user(session: AsyncSession, role: str = "TEACHER") -> User:
     return user
 
 
-def _auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
-
-
 async def test_staged_attachment_upload_download_authorization_and_cancel(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -63,7 +49,7 @@ async def test_staged_attachment_upload_download_authorization_and_cancel(
     owner = await _user(db_session)
     outsider = await _user(db_session, "STUDENT")
     operation_key = uuid4()
-    headers = {**_auth(owner), "Idempotency-Key": str(operation_key)}
+    headers = {**auth_headers(owner), "Idempotency-Key": str(operation_key)}
 
     uploaded = await client.post(
         "/api/v1/homework/attachments",
@@ -93,7 +79,7 @@ async def test_staged_attachment_upload_download_authorization_and_cancel(
     assert duplicate.json()["byte_size"] == 5
 
     download = await client.get(
-        f"/api/v1/homework/attachments/{operation_key}", headers=_auth(owner)
+        f"/api/v1/homework/attachments/{operation_key}", headers=auth_headers(owner)
     )
     assert download.status_code == 200
     assert download.content == b"hello"
@@ -107,19 +93,19 @@ async def test_staged_attachment_upload_download_authorization_and_cancel(
     assert (
         await client.get(
             f"/api/v1/homework/attachments/{operation_key}",
-            headers=_auth(outsider),
+            headers=auth_headers(outsider),
         )
     ).status_code == 404
 
     deleted = await client.delete(
-        f"/api/v1/homework/attachments/{operation_key}", headers=_auth(owner)
+        f"/api/v1/homework/attachments/{operation_key}", headers=auth_headers(owner)
     )
     assert deleted.status_code == 204
     assert not stored_files[0].exists()
     assert (
         await client.get(
             f"/api/v1/homework/attachments/{operation_key}",
-            headers=_auth(owner),
+            headers=auth_headers(owner),
         )
     ).status_code == 404
 
@@ -162,7 +148,7 @@ async def test_committed_attachment_survives_storage_configuration_recreation(
     ) as restarted_client:
         download = await restarted_client.get(
             f"/api/v1/homework/attachments/{attachment.id}",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
         )
     assert download.status_code == 200
     assert download.content == content
@@ -190,7 +176,7 @@ async def test_chunked_oversized_upload_is_rejected(
         "/api/v1/homework/attachments",
         content=oversized_body(),
         headers={
-            **_auth(owner),
+            **auth_headers(owner),
             "Idempotency-Key": str(uuid4()),
             "Content-Type": "multipart/form-data; boundary=oversized",
         },
@@ -222,7 +208,7 @@ async def test_upload_transfer_timeout_returns_request_timeout(
         "/api/v1/homework/attachments",
         content=slow_body(),
         headers={
-            **_auth(owner),
+            **auth_headers(owner),
             "Idempotency-Key": str(uuid4()),
             "Content-Type": "multipart/form-data; boundary=slow",
         },
@@ -243,7 +229,7 @@ async def test_multiple_files_in_one_upload_are_rejected(
     owner = await _user(db_session)
     response = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(owner), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(owner), "Idempotency-Key": str(uuid4())},
         files=[
             ("file", ("first.txt", b"one")),
             ("file", ("second.txt", b"two")),
@@ -265,7 +251,7 @@ async def test_oversized_file_and_storage_failure_leave_no_metadata(
     owner = await _user(db_session)
     too_large = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(owner), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(owner), "Idempotency-Key": str(uuid4())},
         files={"file": ("large.bin", b"x" * (20 * 1024 * 1024 + 1))},
     )
     assert too_large.status_code == 413
@@ -282,7 +268,7 @@ async def test_oversized_file_and_storage_failure_leave_no_metadata(
     )
     storage_failure = await client.post(
         "/api/v1/homework/attachments",
-        headers={**_auth(owner), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(owner), "Idempotency-Key": str(uuid4())},
         files={"file": ("small.txt", b"data")},
     )
     assert storage_failure.status_code == 503

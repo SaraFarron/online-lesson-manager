@@ -20,7 +20,7 @@ from backend.schedule.router import get_schedule_clock
 from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
+from tests.bot_support import BotDriver, button_labels, close_bot
 
 _TELEGRAM_IDS = count(5_300_000_000, 2)
 _NOW = datetime(2026, 10, 20, 8, tzinfo=UTC)
@@ -143,11 +143,6 @@ async def _make_bot(
     return driver, http, requests
 
 
-async def _close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
-    await driver.close()
-    await http.aclose()
-
-
 def _telegram_id(user: User) -> int:
     if user.telegram_user_id is None:
         raise AssertionError("Seeded account must have a Telegram ID")
@@ -189,15 +184,8 @@ async def _open_list(driver: BotDriver, *, weekly: bool = False) -> None:
         if weekly
         else f"{t('bot.lessons.recurrence_one_time')} · "
     )
-    assert any(prefix in label for label in _button_labels(driver))
+    assert any(prefix in label for label in button_labels(driver))
     assert "Показано " not in driver.session.last_message.text
-
-
-def _button_labels(driver: BotDriver) -> list[str]:
-    assert driver.session.last_message is not None
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
 
 
 def _freeze_schedule_clock(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,7 +256,7 @@ async def test_teacher_edits_one_time_lesson_after_fresh_detail_read(
             in driver.session.last_message.text
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_teacher_manages_open_ended_series_cutoff_without_forcing_a_date(
@@ -367,7 +355,7 @@ async def test_teacher_manages_open_ended_series_cutoff_without_forcing_a_date(
         await db_session.refresh(series)
         assert series.interval_end is None
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_management_lists_only_own_hidden_lesson(
@@ -406,7 +394,7 @@ async def test_student_management_lists_only_own_hidden_lesson(
         )
         assert driver.callback_data(t("bot.lessons.edit_button"))
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_can_move_and_cancel_own_occurrences_without_break_details(
@@ -475,7 +463,7 @@ async def test_student_can_move_and_cancel_own_occurrences_without_break_details
             datetime(2026, 11, 23, 10),
         }
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_deleting_one_time_lesson_requires_confirmation(
@@ -517,7 +505,7 @@ async def test_deleting_one_time_lesson_requires_confirmation(
         assert sum(request.method == "DELETE" for request in requests) == 1
         assert t("bot.lessons.notice_deleted") in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_deleting_weekly_series_removes_only_after_confirmation(
@@ -560,7 +548,7 @@ async def test_deleting_weekly_series_removes_only_after_confirmation(
         assert remaining_cancellation is None
         assert sum(request.method == "DELETE" for request in requests) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_stale_list_selection_reloads_authoritative_detail(
@@ -588,7 +576,7 @@ async def test_stale_list_selection_reloads_authoritative_detail(
         ]
         assert not any(request.method == "PUT" for request in requests)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrences(
@@ -672,7 +660,7 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
             in driver.session.last_message.text
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_cancelled_occurrence_selector_is_paged(
@@ -715,7 +703,7 @@ async def test_cancelled_occurrence_selector_is_paged(
         assert "Отменённые занятия: 11" in driver.session.last_message.text
         assert t("bot.lessons.status_cancelled") in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_inspection_time_is_not_deleted_when_occurrence_read_fails(
@@ -745,7 +733,7 @@ async def test_inspection_time_is_not_deleted_when_occurrence_read_fails(
         assert time_message_id not in driver.deleted_message_ids()
         assert "Бэкенд недоступен." in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_off(
@@ -809,7 +797,7 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
             == 1
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_series_edit_clears_cancellations_when_recurrence_changes(
@@ -856,7 +844,7 @@ async def test_series_edit_clears_cancellations_when_recurrence_changes(
             in driver.session.last_message.text
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_stale_revision_requires_reload_before_edit_can_submit(
@@ -895,7 +883,7 @@ async def test_stale_revision_requires_reload_before_edit_can_submit(
         assert event.start == datetime(2026, 11, 2, 10, 30)
         assert sum(request.method == "PUT" for request in requests) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_unknown_update_outcome_requires_reload_without_replay(
@@ -939,7 +927,7 @@ async def test_unknown_update_outcome_requires_reload_without_replay(
         assert "3 ноября" in driver.session.last_message.text
         assert sum(request.method == "PUT" for request in requests) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_failed_occurrence_move_keeps_series_and_cancellation_unchanged(
@@ -986,7 +974,7 @@ async def test_failed_occurrence_move_keeps_series_and_cancellation_unchanged(
             == 1
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_automatic_break_conflict_is_actionable_when_moving_occurrence(
@@ -1025,7 +1013,7 @@ async def test_automatic_break_conflict_is_actionable_when_moving_occurrence(
         assert "Выберите другое время." in driver.session.last_message.text
         assert await db_session.get(Event, earlier_lesson.id) is not None
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
@@ -1066,7 +1054,7 @@ async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
         assert (
             f"До: {t('bot.lessons.no_end_label')}" in driver.session.last_message.text
         )
-        assert t("bot.lessons.edit_button") in _button_labels(driver)
+        assert t("bot.lessons.edit_button") in button_labels(driver)
         await driver.click(t("bot.lessons.back_to_list_button"))
         await driver.click(
             f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 28 окт. в 10:00"
@@ -1077,7 +1065,7 @@ async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
         )
         assert "До:" not in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_teacher_list_labels_own_lessons_as_lesson(
@@ -1103,11 +1091,11 @@ async def test_teacher_list_labels_own_lessons_as_lesson(
             ],
         ]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 def _slot_labels(driver: BotDriver) -> list[str]:
-    return [label for label in _button_labels(driver) if label[:1].isdigit()]
+    return [label for label in button_labels(driver) if label[:1].isdigit()]
 
 
 def _slot_queries(requests: list[httpx.Request]) -> list[httpx.QueryParams]:
@@ -1141,7 +1129,7 @@ async def test_edit_offers_free_times_including_the_lessons_own_time(
         labels = _slot_labels(driver)
         assert "10:00" in labels and "09:00" in labels
         assert "11:00" not in labels and "12:00" not in labels
-        assert t("shared.slot_toggle_5") in _button_labels(driver)
+        assert t("shared.slot_toggle_5") in button_labels(driver)
         query = _slot_queries(requests)[-1]
         assert query["exclude_event_id"] == str(event.id)
         assert query["subject_id"] == str(student.id)
@@ -1149,7 +1137,7 @@ async def test_edit_offers_free_times_including_the_lessons_own_time(
         assert "exclude_occurrence_start" not in query
 
         await driver.click(t("bot.lessons.manual_time_button"))
-        assert t("bot.lessons.back_to_times_button") in _button_labels(driver)
+        assert t("bot.lessons.back_to_times_button") in button_labels(driver)
         await driver.click(t("bot.lessons.back_to_times_button"))
         assert "13:00" not in _slot_labels(driver)
         await driver.click("13:15")
@@ -1158,7 +1146,7 @@ async def test_edit_offers_free_times_including_the_lessons_own_time(
         await db_session.refresh(event)
         assert event.start == datetime(2026, 11, 2, 13, 15)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
@@ -1216,7 +1204,7 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
         assert query["exclude_occurrence_start"] == "2026-11-23T10:00:00+00:00"
         assert "10:00" not in _slot_labels(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_edit_slots_omit_subject_and_outage_can_retry(
@@ -1240,4 +1228,4 @@ async def test_student_edit_slots_omit_subject_and_outage_can_retry(
         assert query["exclude_event_id"] == str(event.id)
         assert query["duration_minutes"] == "60"
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)

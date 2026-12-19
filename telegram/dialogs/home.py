@@ -23,7 +23,7 @@ from telegram.dialogs.onboarding import begin_student, begin_teacher
 from telegram.dialogs.schedule.dialog import open_today, open_week
 from telegram.dialogs.student_profiles import open_teacher_student_profiles
 from telegram.invitations import create_teacher_invitation
-from telegram.shared.feedback import feedback_block
+from telegram.shared.feedback import feedback_block, input_error
 from telegram.shared.inputs import (
     TIMEZONE_PRESETS,
     digest_clock,
@@ -159,16 +159,6 @@ async def choose_timezone_preset(
 ) -> None:
     manager.dialog_data.update(timezone=TIMEZONE_PRESETS[int(item)][1], error="")
     await manager.switch_to(Screens.details, show_mode=ShowMode.EDIT)
-
-
-async def input_error(
-    _message: Message,
-    _widget: ManagedTextInput[str],
-    manager: DialogManager,
-    error: ValueError,
-) -> None:
-    manager.dialog_data["error"] = str(error)
-    manager.show_mode = ShowMode.EDIT
 
 
 async def confirm_utc(

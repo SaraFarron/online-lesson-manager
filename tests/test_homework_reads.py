@@ -1,29 +1,15 @@
-from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-import pytest
 from httpx import AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.models import User
-from backend.auth.utils import create_access_token
-from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment
 from backend.homework.services.reads import list_homework
-from backend.main import app
-
-
-@pytest.fixture
-def homework_storage(tmp_path: Path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
+from tests.auth_support import auth_headers
 
 
 async def _user(session: AsyncSession, role: str, name: str) -> User:
@@ -37,11 +23,6 @@ async def _user(session: AsyncSession, role: str, name: str) -> User:
     session.add(user)
     await session.commit()
     return user
-
-
-def _auth(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def _assignment(
@@ -81,7 +62,7 @@ async def test_lists_are_bounded_paginated_and_role_scoped(
 
     page = await client.get(
         "/api/v1/homework/assignments?skip=0&limit=1",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert page.status_code == 200
     assert page.json()["total"] == 2
@@ -94,7 +75,7 @@ async def test_lists_are_bounded_paginated_and_role_scoped(
 
     next_page = await client.get(
         "/api/v1/homework/assignments?skip=1&limit=1",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert next_page.status_code == 200
     assert next_page.json()["total"] == 2
@@ -104,14 +85,14 @@ async def test_lists_are_bounded_paginated_and_role_scoped(
 
     completed = await client.get(
         "/api/v1/homework/assignments?status=COMPLETE",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert completed.status_code == 200
     assert completed.json()["total"] == 1
     assert completed.json()["items"][0]["id"] == str(first.id)
 
     student_page = await client.get(
-        "/api/v1/homework/assignments", headers=_auth(student)
+        "/api/v1/homework/assignments", headers=auth_headers(student)
     )
     assert student_page.status_code == 200
     assert student_page.json()["total"] == 2
@@ -119,7 +100,7 @@ async def test_lists_are_bounded_paginated_and_role_scoped(
 
     unknown_student = await _user(db_session, "STUDENT", "Other student")
     invisible = await client.get(
-        "/api/v1/homework/assignments", headers=_auth(unknown_student)
+        "/api/v1/homework/assignments", headers=auth_headers(unknown_student)
     )
     assert invisible.status_code == 403
 
@@ -142,7 +123,7 @@ async def test_teacher_student_filter_is_scoped_to_visible_assignments(
 
     selected = await client.get(
         f"/api/v1/homework/assignments?student_id={student.id}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert selected.status_code == 200
     assert selected.json()["total"] == 1
@@ -150,14 +131,14 @@ async def test_teacher_student_filter_is_scoped_to_visible_assignments(
 
     unrelated_student = await client.get(
         f"/api/v1/homework/assignments?student_id={other_student.id}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert unrelated_student.status_code == 200
     assert unrelated_student.json()["total"] == 0
 
     forged_for_student = await client.get(
         f"/api/v1/homework/assignments?student_id={other_student.id}",
-        headers=_auth(student),
+        headers=auth_headers(student),
     )
     assert forged_for_student.status_code == 200
     assert forged_for_student.json()["total"] == 0
@@ -189,7 +170,7 @@ async def test_detail_returns_only_assignment_material_metadata(
 
     teacher_detail = await client.get(
         f"/api/v1/homework/assignments/{homework.id}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert teacher_detail.status_code == 200
     assert teacher_detail.json()["student"]["id"] == str(student.id)
@@ -211,7 +192,7 @@ async def test_detail_returns_only_assignment_material_metadata(
 
     student_detail = await client.get(
         f"/api/v1/homework/assignments/{homework.id}",
-        headers=_auth(student),
+        headers=auth_headers(student),
     )
     assert student_detail.status_code == 200
     assert student_detail.json()["student"] is None
@@ -224,12 +205,12 @@ async def test_detail_returns_only_assignment_material_metadata(
     for user in (other_teacher, other_student):
         response = await client.get(
             f"/api/v1/homework/assignments/{homework.id}",
-            headers=_auth(user),
+            headers=auth_headers(user),
         )
         assert response.status_code == 404
     forged = await client.get(
         f"/api/v1/homework/assignments/{uuid4()}",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert forged.status_code == 404
 
@@ -261,19 +242,19 @@ async def test_link_changes_and_soft_deletion_revoke_reads(
     for user in (original_teacher, student):
         response = await client.get(
             f"/api/v1/homework/attachments/{old_attachment.id}",
-            headers=_auth(user),
+            headers=auth_headers(user),
         )
         assert response.status_code == 200
 
     student.teacher_id = new_teacher.id
     await db_session.commit()
     old_teacher_list = await client.get(
-        "/api/v1/homework/assignments", headers=_auth(original_teacher)
+        "/api/v1/homework/assignments", headers=auth_headers(original_teacher)
     )
     assert old_teacher_list.status_code == 200
     assert old_teacher_list.json()["total"] == 0
     new_teacher_list = await client.get(
-        "/api/v1/homework/assignments", headers=_auth(new_teacher)
+        "/api/v1/homework/assignments", headers=auth_headers(new_teacher)
     )
     assert new_teacher_list.status_code == 200
     assert new_teacher_list.json()["total"] == 0
@@ -281,12 +262,12 @@ async def test_link_changes_and_soft_deletion_revoke_reads(
     for user in (original_teacher, new_teacher, student):
         response = await client.get(
             f"/api/v1/homework/assignments/{old_assignment.id}",
-            headers=_auth(user),
+            headers=auth_headers(user),
         )
         assert response.status_code == 404
         attachment_response = await client.get(
             f"/api/v1/homework/attachments/{old_attachment.id}",
-            headers=_auth(user),
+            headers=auth_headers(user),
         )
         assert attachment_response.status_code == 404
 
@@ -296,7 +277,7 @@ async def test_link_changes_and_soft_deletion_revoke_reads(
     assert (
         await client.get(
             f"/api/v1/homework/assignments/{hidden_assignment.id}",
-            headers=_auth(new_teacher),
+            headers=auth_headers(new_teacher),
         )
     ).status_code == 200
     hidden_assignment.deleted_at = datetime.now(UTC)
@@ -304,7 +285,7 @@ async def test_link_changes_and_soft_deletion_revoke_reads(
     assert (
         await client.get(
             f"/api/v1/homework/assignments/{hidden_assignment.id}",
-            headers=_auth(new_teacher),
+            headers=auth_headers(new_teacher),
         )
     ).status_code == 404
 

@@ -20,7 +20,6 @@ from backend.auth.models import (
     TeacherProfile,
     User,
 )
-from backend.auth.utils import create_access_token
 from backend.constants import EventType
 from backend.events.models import Event
 from backend.events.time_utils import normalize_utc, to_storage_utc
@@ -39,6 +38,7 @@ from i18n import t
 from telegram.api.notifications import NotificationClient
 from telegram.notifications.messages import render_notification
 from telegram.notifications.worker import NotificationWorker
+from tests.auth_support import auth_headers
 from tests.bot_support import RecordingSession
 
 
@@ -67,11 +67,6 @@ def notification_api_key() -> Generator[str]:
             app.dependency_overrides.pop(get_notification_settings, None)
         else:
             app.dependency_overrides[get_notification_settings] = previous_settings
-
-
-def _authorization(user: User) -> dict[str, str]:
-    token = create_access_token(str(user.id))
-    return {"Authorization": f"Bearer {token}"}
 
 
 def _run_at() -> datetime:
@@ -104,7 +99,6 @@ def _event(
     )
 
 
-@pytest.mark.asyncio
 async def test_preferences_to_recorded_delivery_for_every_notification_type(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -174,8 +168,8 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
         )
         await db_session.commit()
 
-        teacher_headers = _authorization(teacher)
-        student_headers = _authorization(student)
+        teacher_headers = auth_headers(teacher)
+        student_headers = auth_headers(student)
 
         async def create_assignment(text: str, lesson: Event | None = None) -> UUID:
             payload: dict[str, object] = {
@@ -383,7 +377,6 @@ async def test_preferences_to_recorded_delivery_for_every_notification_type(
             app.dependency_overrides[get_notification_clock] = previous_clock
 
 
-@pytest.mark.asyncio
 async def test_broadcast_worker_revalidates_recipients_and_recovers_after_restart(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -435,7 +428,7 @@ async def test_broadcast_worker_revalidates_recipients_and_recovers_after_restar
     text = "Important update: <please read>"
     preview = await client.post(
         "/api/v1/notifications/broadcasts/preview",
-        headers=_authorization(teacher),
+        headers=auth_headers(teacher),
         json={"text": text},
     )
     assert preview.status_code == 200, preview.text
@@ -444,7 +437,7 @@ async def test_broadcast_worker_revalidates_recipients_and_recovers_after_restar
     published = await client.post(
         "/api/v1/notifications/broadcasts",
         headers={
-            **_authorization(teacher),
+            **auth_headers(teacher),
             "Idempotency-Key": str(operation_key),
         },
         json={"text": text, "preview_token": preview.json()["preview_token"]},
@@ -574,7 +567,7 @@ async def test_broadcast_worker_revalidates_recipients_and_recovers_after_restar
 
         results = await client.get(
             f"/api/v1/notifications/broadcasts/operations/{operation_key}/results",
-            headers=_authorization(teacher),
+            headers=auth_headers(teacher),
         )
         assert results.status_code == 200, results.text
         assert results.json()["counts"] == {
@@ -628,7 +621,6 @@ async def test_broadcast_worker_revalidates_recipients_and_recovers_after_restar
             app.dependency_overrides[get_notification_clock] = previous_clock
 
 
-@pytest.mark.asyncio
 async def test_changed_student_linkage_suppresses_claim_before_telegram_send(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -663,7 +655,7 @@ async def test_changed_student_linkage_suppresses_claim_before_telegram_send(
     created = await client.post(
         "/api/v1/homework/assignments",
         headers={
-            **_authorization(teacher),
+            **auth_headers(teacher),
             "Idempotency-Key": str(uuid4()),
         },
         json={"student_id": str(student.id), "text": "Read the notes"},

@@ -12,13 +12,13 @@ from backend.auth.models import (
     TeacherProfile,
     User,
 )
-from backend.auth.utils import create_access_token
 from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.main import app
 from i18n import plural, t
 from telegram.api import MAX_HOMEWORK_ATTACHMENT_BYTES, BackendClient
 from telegram.runtime import build_dispatcher
+from tests.auth_support import auth_headers
 from tests.bot_support import BotDriver, rendered_utf16_length
 
 TEACHER_TELEGRAM_ID = 5_710_000_001
@@ -75,10 +75,6 @@ async def _seed_pair(session: AsyncSession) -> tuple[User, User]:
     return teacher, student
 
 
-def _auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
-
-
 async def _create_assignment(
     client: httpx.AsyncClient,
     teacher: User,
@@ -91,14 +87,14 @@ async def _create_assignment(
     if material is not None:
         staged = await client.post(
             "/api/v1/homework/attachments",
-            headers={**_auth(teacher), "Idempotency-Key": str(uuid4())},
+            headers={**auth_headers(teacher), "Idempotency-Key": str(uuid4())},
             files={"file": material},
         )
         assert staged.status_code == 201, staged.text
         attachment_ids.append(staged.json()["id"])
     response = await client.post(
         "/api/v1/homework/assignments",
-        headers={**_auth(teacher), "Idempotency-Key": str(uuid4())},
+        headers={**auth_headers(teacher), "Idempotency-Key": str(uuid4())},
         json={
             "student_id": str(student.id),
             "text": text,
@@ -592,7 +588,7 @@ async def test_stale_deleted_assignment_does_not_report_completion(
         )
         deleted = await client.delete(
             f"/api/v1/homework/assignments/{assignment_id}",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
         )
         assert deleted.status_code == 204
         await driver.click(data=stale_selection)
@@ -624,7 +620,7 @@ async def test_teacher_completed_assignment_blocks_student_submission(
     assignment_id = await _create_assignment(client, teacher, student)
     completed = await client.post(
         f"/api/v1/homework/assignments/{assignment_id}/complete",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={},
     )
     assert completed.status_code == 200, completed.text
@@ -669,7 +665,7 @@ async def test_student_assignment_list_paginates_and_filters_status(
     ]
     completed = await client.post(
         f"/api/v1/homework/assignments/{assignment_ids[0]}/complete",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={},
     )
     assert completed.status_code == 200, completed.text
@@ -799,7 +795,7 @@ async def test_submission_rejected_if_teacher_completes_draft_assignment(
         await driver.click(t("bot.homework.review_button"))
         completed = await client.post(
             f"/api/v1/homework/assignments/{assignment_id}/complete",
-            headers=_auth(teacher),
+            headers=auth_headers(teacher),
             json={},
         )
         assert completed.status_code == 200, completed.text

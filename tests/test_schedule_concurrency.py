@@ -97,7 +97,6 @@ async def mutation_session_factory(
         await engine.dispose()
 
 
-@pytest.mark.asyncio
 async def test_sqlite_guard_rejects_concurrent_mutation_without_running_it() -> None:
     engine, keeper, session_factory = await _create_shared_memory_database()
     teacher_id = uuid.uuid4()
@@ -145,7 +144,6 @@ async def test_sqlite_guard_rejects_concurrent_mutation_without_running_it() -> 
         await engine.dispose()
 
 
-@pytest.mark.asyncio
 async def test_break_preference_update_serializes_with_booking_policy() -> None:
     engine, keeper, session_factory = await _create_shared_memory_database()
     teacher_id = uuid.uuid4()
@@ -232,7 +230,6 @@ async def test_break_preference_update_serializes_with_booking_policy() -> None:
         await engine.dispose()
 
 
-@pytest.mark.asyncio
 async def test_failed_schedule_mutation_rolls_back_guard_and_event() -> None:
     engine, keeper, session_factory = await _create_shared_memory_database()
     session = session_factory()
@@ -271,7 +268,6 @@ async def test_failed_schedule_mutation_rolls_back_guard_and_event() -> None:
         await engine.dispose()
 
 
-@pytest.mark.asyncio
 async def test_event_service_acquires_guard_before_validation(
     db_session: AsyncSession,
 ) -> None:
@@ -294,7 +290,6 @@ async def test_event_service_acquires_guard_before_validation(
     assert event.teacher_id == teacher.id
 
 
-@pytest.mark.asyncio
 async def test_all_event_mutation_entrypoints_acquire_the_guard(
     db_session: AsyncSession,
 ) -> None:
@@ -381,7 +376,6 @@ async def test_all_event_mutation_entrypoints_acquire_the_guard(
     await assert_guard_was_acquired_and_clear_it()
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "event_type", [EventType.LESSON, EventType.BREAK, EventType.VACATION]
 )
@@ -443,7 +437,6 @@ async def test_concurrent_conflicting_event_mutations_are_serialized(
     assert guard is not None
 
 
-@pytest.mark.asyncio
 async def test_concurrent_lesson_and_reserved_break_booking_are_serialized(
     mutation_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -536,7 +529,6 @@ async def test_concurrent_lesson_and_reserved_break_booking_are_serialized(
         assert events[0].start == datetime(2026, 10, 26, 10, 4)
 
 
-@pytest.mark.asyncio
 async def test_concurrent_occurrence_cancellations_preserve_both_identities(
     mutation_session_factory: async_sessionmaker[AsyncSession],
 ) -> None:

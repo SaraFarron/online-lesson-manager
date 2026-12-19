@@ -7,10 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.activity.constants import StudentActionType
 from backend.activity.models import StudentAction
-
-
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+from tests.auth_support import bearer_headers
 
 
 async def _register_and_login(
@@ -43,7 +40,7 @@ async def _teacher_and_students(
     code = f"t_{suffix.upper()[:6]}"
     profile = await client.post(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
         json={"code": code, "working_days": [1, 2, 3, 4, 5, 6, 7]},
     )
     assert profile.status_code == 201, profile.text
@@ -56,7 +53,7 @@ async def _teacher_and_students(
         )
         linked = await client.post(
             "/api/v1/auth/me/teacher",
-            headers=_headers(student[1]),
+            headers=bearer_headers(student[1]),
             json={"teacher_code": code},
         )
         assert linked.status_code == 200, linked.text
@@ -102,7 +99,7 @@ async def test_student_one_off_lesson_and_vacation_actions_are_recorded_once(
 ) -> None:
     _, _, student, _ = await _teacher_and_students(client, "schedule-oneoff")
     student_id, token = student
-    headers = _headers(token)
+    headers = bearer_headers(token)
 
     lesson = await client.post(
         "/api/v1/lessons/",
@@ -186,7 +183,7 @@ async def test_student_series_and_occurrence_actions_include_exact_identity_and_
     student_id, student_token = student
     series = await client.post(
         "/api/v1/recurrent-lessons/",
-        headers=_headers(student_token),
+        headers=bearer_headers(student_token),
         json={
             "start": "2027-01-05T09:00:00Z",
             "end": "2027-01-05T10:00:00Z",
@@ -206,16 +203,16 @@ async def test_student_series_and_occurrence_actions_include_exact_identity_and_
         "user_id": student_id,
     }
     update = await client.put(
-        series_url, headers=_headers(student_token), json=updated_series
+        series_url, headers=bearer_headers(student_token), json=updated_series
     )
     replay = await client.put(
-        series_url, headers=_headers(student_token), json=updated_series
+        series_url, headers=bearer_headers(student_token), json=updated_series
     )
     assert update.status_code == replay.status_code == 200
 
     blocking_lesson = await client.post(
         "/api/v1/lessons/",
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
         json={
             "start": "2027-01-19T12:00:00Z",
             "end": "2027-01-19T13:00:00Z",
@@ -230,10 +227,10 @@ async def test_student_series_and_occurrence_actions_include_exact_identity_and_
     }
     cancel_url = f"{series_url}/occurrences/cancel"
     cancelled = await client.post(
-        cancel_url, headers=_headers(student_token), json=occurrence
+        cancel_url, headers=bearer_headers(student_token), json=occurrence
     )
     repeated_cancel = await client.post(
-        cancel_url, headers=_headers(student_token), json=occurrence
+        cancel_url, headers=bearer_headers(student_token), json=occurrence
     )
     assert cancelled.status_code == 200, cancelled.text
     assert repeated_cancel.status_code == 409
@@ -241,7 +238,7 @@ async def test_student_series_and_occurrence_actions_include_exact_identity_and_
     move_url = f"{series_url}/occurrences/move"
     failed_move = await client.post(
         move_url,
-        headers=_headers(student_token),
+        headers=bearer_headers(student_token),
         json={
             "occurrence_start": "2027-01-19T10:00:00Z",
             "occurrence_end": "2027-01-19T11:00:00Z",
@@ -264,14 +261,14 @@ async def test_student_series_and_occurrence_actions_include_exact_identity_and_
         "replacement_end": "2027-01-20T10:00:00Z",
     }
     moved = await client.post(
-        move_url, headers=_headers(student_token), json=moved_occurrence
+        move_url, headers=bearer_headers(student_token), json=moved_occurrence
     )
     repeated_move = await client.post(
-        move_url, headers=_headers(student_token), json=moved_occurrence
+        move_url, headers=bearer_headers(student_token), json=moved_occurrence
     )
     assert moved.status_code == 201, moved.text
     assert repeated_move.status_code == 409
-    deleted = await client.delete(series_url, headers=_headers(student_token))
+    deleted = await client.delete(series_url, headers=bearer_headers(student_token))
     assert deleted.status_code == 204
 
     actions = await _schedule_actions(db_session, student_id)
@@ -305,7 +302,7 @@ async def test_teacher_break_displacement_does_not_create_student_delete_action(
     student_id, student_token = student
     lesson = await client.post(
         "/api/v1/lessons/",
-        headers=_headers(student_token),
+        headers=bearer_headers(student_token),
         json={
             "start": "2027-01-04T09:00:00Z",
             "end": "2027-01-04T10:00:00Z",
@@ -324,7 +321,7 @@ async def test_teacher_break_displacement_does_not_create_student_delete_action(
         "user_id": teacher_id,
     }
     preview = await client.post(
-        "/api/v1/breaks/", headers=_headers(teacher_token), json=break_payload
+        "/api/v1/breaks/", headers=bearer_headers(teacher_token), json=break_payload
     )
     assert preview.status_code == 409, preview.text
     assert await _schedule_actions(db_session, student_id) == actions_before
@@ -333,7 +330,7 @@ async def test_teacher_break_displacement_does_not_create_student_delete_action(
     confirmed = await client.post(
         "/api/v1/breaks/?confirm_displacement=true",
         headers={
-            **_headers(teacher_token),
+            **bearer_headers(teacher_token),
             "X-Displacement-Token": detail["confirmation_token"],
         },
         json=break_payload,

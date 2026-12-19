@@ -23,7 +23,7 @@ from i18n import t
 from telegram.api import BackendClient, BackendUnavailable
 from telegram.dialogs.lessons.creation import submit_lesson
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver, pick_weekday_start
+from tests.bot_support import BotDriver, button_labels, close_bot, pick_weekday_start
 
 _TELEGRAM_IDS = count(5_200_000_000, 2)
 
@@ -159,11 +159,6 @@ async def _make_bot(
     return api, driver, http, requests
 
 
-async def _close_bot(driver: BotDriver, http: httpx.AsyncClient) -> None:
-    await driver.close()
-    await http.aclose()
-
-
 async def test_teacher_books_student_and_omits_default_duration(
     client, db_session, bot_service_key, monkeypatch
 ) -> None:
@@ -267,7 +262,7 @@ async def test_teacher_books_student_and_omits_default_duration(
         assert t("bot.schedule.automatic_break") in driver.session.last_message.text
         assert "(read-only)" not in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_failed_optional_student_picker_does_not_block_personal_booking(
@@ -311,7 +306,7 @@ async def test_failed_optional_student_picker_does_not_block_personal_booking(
         assert created.user_id == teacher.id
         assert (created.end - created.start).total_seconds() == 3600
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_teacher_creates_custom_weekly_personal_lesson(
@@ -478,7 +473,7 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
             2026, 10, 29, 10, 45, tzinfo=UTC
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_teacher_books_student_weekly_with_no_end_by_default(
@@ -524,7 +519,7 @@ async def test_teacher_books_student_weekly_with_no_end_by_default(
         )
         assert json.loads(create_request.content)["interval_end"] is None
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_lesson_time_cleanup_reports_expected_deletion_failure(
@@ -555,7 +550,7 @@ async def test_lesson_time_cleanup_reports_expected_deletion_failure(
         assert driver.callback_data(t("bot.lessons.create_button"))
         assert "Could not delete accepted time input" in caplog.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 @pytest.mark.parametrize("failure_status", [422, 503])
@@ -601,7 +596,7 @@ async def test_invalid_or_backend_rejected_lesson_times_are_not_deleted(
         )
         assert expected_error in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_dst_gap_lesson_time_is_deleted_after_backend_resolution(
@@ -639,7 +634,7 @@ async def test_dst_gap_lesson_time_is_deleted_after_backend_resolution(
         assert driver.deleted_message_ids()[-1] == time_message_id
         assert "3:30 - 4:30" in driver.session.last_message.text
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_lesson_date_cleanup_preserves_invalid_input_and_reports_failures(
@@ -692,7 +687,7 @@ async def test_lesson_date_cleanup_preserves_invalid_input_and_reports_failures(
             unexpected_message_id,
         ]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_books_self_weekly_without_duration_or_subject_forgery(
@@ -797,7 +792,7 @@ async def test_student_books_self_weekly_without_duration_or_subject_forgery(
         )
         assert subject_forgery.status_code == 403
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_policy_rejection_keeps_review_editable(
@@ -823,7 +818,7 @@ async def test_policy_rejection_keeps_review_editable(
         assert "Введите дату начала." in driver.session.last_message.text
         assert not list((await db_session.scalars(select(Event))).all())
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
@@ -938,7 +933,7 @@ async def test_weekly_work_hours_rejections_are_prominent_and_correctable(
             == 3
         )
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_lost_create_response_requires_schedule_reload_without_retry(
@@ -989,7 +984,7 @@ async def test_lost_create_response_requires_schedule_reload_without_retry(
         assert "Вт, 20 окт." in driver.session.last_message.text
         _assert_no_schedule_refresh(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_concurrent_schedule_change_shows_error_and_requires_reload(
@@ -1034,7 +1029,7 @@ async def test_concurrent_schedule_change_shows_error_and_requires_reload(
         )
         _assert_no_schedule_refresh(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_automatic_break_conflict_is_actionable_in_booking_review(
@@ -1076,7 +1071,7 @@ async def test_automatic_break_conflict_is_actionable_in_booking_review(
         assert "Выберите другое время." in driver.session.last_message.text
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_automatic_break_conflict_does_not_reveal_break(
@@ -1114,7 +1109,7 @@ async def test_student_automatic_break_conflict_does_not_reveal_break(
         assert "перерыв" not in driver.session.last_message.text.lower()
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_new_automatic_break_conflict_is_not_misreported_as_existing_break(
@@ -1157,7 +1152,7 @@ async def test_new_automatic_break_conflict_is_not_misreported_as_existing_break
         )
         assert len(list((await db_session.scalars(select(Event))).all())) == 1
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 @pytest.mark.parametrize("state", [{"submitted": True}, {"submitting": True}])
@@ -1170,12 +1165,6 @@ async def test_duplicate_submit_callback_is_ignored(state: dict[str, bool]) -> N
 
 
 _CLOCK = datetime(2026, 10, 20, 8, tzinfo=UTC)
-
-
-def _labels(driver: BotDriver) -> list[str]:
-    markup = driver.session.last_message.reply_markup
-    assert markup is not None
-    return [button.text for row in markup.inline_keyboard for button in row]
 
 
 def _clock(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1213,7 +1202,7 @@ async def test_time_picker_offers_only_free_times_and_reaches_review(
         text = driver.session.last_message.text
         assert t("bot.lessons.slot_choose_prompt", date="Вт, 20 октября") in text
         assert t("bot.lessons.slot_choose_prompt", date="Вт, 20 октября") in text
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert labels[:4] == ["09:00", "09:15", "09:30", "09:45"]
         assert "10:00" not in labels and "11:00" not in labels
         assert "12:00" not in labels and "12:15" in labels
@@ -1250,7 +1239,7 @@ async def test_time_picker_offers_only_free_times_and_reaches_review(
         ).one()
         assert created.start == datetime(2026, 10, 20, 9, 45)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_time_picker_paginates_and_toggles_five_minute_grid(
@@ -1261,36 +1250,36 @@ async def test_time_picker_paginates_and_toggles_five_minute_grid(
     _, driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(teacher))
     try:
         await _to_time_picker(driver)
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert "09:00" in labels and "14:45" in labels and "15:00" not in labels
         assert "Далее ▶" in labels and "◀ Назад" not in labels
         await driver.click("Далее ▶")
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert "15:00" in labels and "17:00" in labels and "17:15" not in labels
         assert "◀ Назад" in labels and "Далее ▶" not in labels
         await driver.click("◀ Назад")
-        assert "09:00" in _labels(driver)
+        assert "09:00" in button_labels(driver)
 
         await driver.click(t("shared.slot_toggle_5"))
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert labels[:3] == ["09:00", "09:05", "09:10"]
         assert "Показать времена с шагом 15 мин" in labels
         await driver.click(t("bot.lessons.change_date_button"))
         await driver.text("21/10/2026")
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert "09:05" in labels and "Показать времена с шагом 15 мин" in labels
         await driver.click(t("shared.slot_toggle_15"))
-        assert "09:05" not in _labels(driver)
-        assert "Показать времена с шагом 5 мин" in _labels(driver)
+        assert "09:05" not in button_labels(driver)
+        assert "Показать времена с шагом 5 мин" in button_labels(driver)
 
         await driver.click(t("shared.slot_toggle_5"))
         await driver.click(t("bot.common.cancel"))
         await driver.click(t("bot.home.add_lesson_button"))
         await driver.click(t("bot.lessons.once_button"))
         await driver.text("21/10/2026")
-        assert "09:05" not in _labels(driver)
+        assert "09:05" not in button_labels(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_time_picker_empty_day_and_manual_fallback(
@@ -1304,7 +1293,7 @@ async def test_time_picker_empty_day_and_manual_fallback(
         assert t("bot.lessons.slot_no_free", date="Вс, 25 октября") in (
             driver.session.last_message.text
         )
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert not any(label[:1].isdigit() for label in labels)
         assert {t("bot.lessons.change_date_button"), t("bot.common.cancel")} <= set(
             labels
@@ -1313,22 +1302,22 @@ async def test_time_picker_empty_day_and_manual_fallback(
 
         await driver.click(t("bot.lessons.change_date_button"))
         await driver.text("20/10/2026")
-        assert "09:00" in _labels(driver)
+        assert "09:00" in button_labels(driver)
         await driver.click(t("bot.lessons.manual_time_button"))
         assert (
             t("bot.lessons.manual_start_window", feedback="")
             in driver.session.last_message.text
         )
-        assert t("bot.lessons.back_to_times_button") in _labels(driver)
+        assert t("bot.lessons.back_to_times_button") in button_labels(driver)
         await driver.click(t("bot.lessons.back_to_times_button"))
-        assert "09:00" in _labels(driver)
+        assert "09:00" in button_labels(driver)
         await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("17:45")
         assert "17:45 - 18:45" in driver.session.last_message.text
         await driver.click(t("bot.lessons.change_time_button"))
-        assert "09:00" in _labels(driver)
+        assert "09:00" in button_labels(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_duration_change_reloads_time_picker(
@@ -1342,7 +1331,7 @@ async def test_duration_change_reloads_time_picker(
     try:
         await _to_time_picker(driver)
         await driver.click("Далее ▶")
-        assert "17:00" in _labels(driver)
+        assert "17:00" in button_labels(driver)
         await driver.click("◀ Назад")
         await driver.click("09:00")
         await driver.click(t("bot.lessons.edit_duration_button"))
@@ -1359,7 +1348,7 @@ async def test_duration_change_reloads_time_picker(
         )
         await driver.click(t("bot.lessons.change_time_button"))
         await driver.click("Далее ▶")
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert "16:30" in labels and "16:45" not in labels and "17:00" not in labels
         durations = [
             request.url.params["duration_minutes"]
@@ -1368,7 +1357,7 @@ async def test_duration_change_reloads_time_picker(
         ]
         assert durations == ["60", "90"]
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_time_picker_outage_offers_retry_and_manual_entry(
@@ -1392,7 +1381,7 @@ async def test_time_picker_outage_offers_retry_and_manual_entry(
     try:
         await _to_time_picker(driver)
         assert "Бэкенд недоступен." in driver.session.last_message.text
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert {
             t("bot.lessons.retry_button"),
             t("bot.lessons.manual_time_button"),
@@ -1401,10 +1390,10 @@ async def test_time_picker_outage_offers_retry_and_manual_entry(
         assert not any(label[:1].isdigit() for label in labels)
         await driver.click(t("bot.lessons.retry_button"))
         assert "Бэкенд недоступен." not in driver.session.last_message.text
-        assert "09:00" in _labels(driver)
-        assert "Retry" not in _labels(driver)
+        assert "09:00" in button_labels(driver)
+        assert "Retry" not in button_labels(driver)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_time_picker_labels_dst_fold_once(
@@ -1424,7 +1413,7 @@ async def test_time_picker_labels_dst_fold_once(
     _, driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(teacher))
     try:
         await _to_time_picker(driver, "01/11/2026")
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert "01:00 (1st)" in labels
         assert not any("(2nd)" in label for label in labels)
         assert labels.count("01:45 (1st)") == 1
@@ -1434,7 +1423,7 @@ async def test_time_picker_labels_dst_fold_once(
         created = (await db_session.scalars(select(Event))).one()
         assert created.start == datetime(2026, 11, 1, 5, 30)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)
 
 
 async def test_student_time_picker_uses_teacher_duration_and_own_context(
@@ -1456,7 +1445,7 @@ async def test_student_time_picker_uses_teacher_duration_and_own_context(
             if request.url.path == "/api/v1/events/available-start-times"
         )
         assert "subject_id" not in query and "duration_minutes" not in query
-        labels = _labels(driver)
+        labels = button_labels(driver)
         assert labels[0] == "02:00" and "01:45" not in labels
         await driver.click("02:00")
         await driver.click(t("bot.lessons.create_button"))
@@ -1464,4 +1453,4 @@ async def test_student_time_picker_uses_teacher_duration_and_own_context(
         assert created.user_id == student.id
         assert created.start == datetime(2026, 10, 20, 9)
     finally:
-        await _close_bot(driver, http)
+        await close_bot(driver, http)

@@ -15,11 +15,7 @@ from backend.auth.models import (
     TeacherProfile,
     User,
 )
-from backend.auth.utils import create_access_token
-
-
-def _headers(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
+from tests.auth_support import auth_headers
 
 
 async def _create_linked_users(
@@ -64,7 +60,7 @@ async def test_auth_actions_are_scoped_to_student_changes_and_ignore_replays(
         StudentActionType.TEACHER_LINKED
     ]
 
-    headers = _headers(student)
+    headers = auth_headers(student)
     profile_url = f"/api/v1/auth/users/{student.id}/student-profile"
     created = await client.post(profile_url, json={}, headers=headers)
     assert created.status_code == 201, created.text
@@ -142,7 +138,7 @@ async def test_unlinked_student_and_teacher_mutations_are_not_recorded(
     db_session.add(unlinked)
     await db_session.commit()
 
-    unlinked_headers = _headers(unlinked)
+    unlinked_headers = auth_headers(unlinked)
     unlinked_url = f"/api/v1/auth/users/{unlinked.id}/student-profile"
     created = await client.post(unlinked_url, json={}, headers=unlinked_headers)
     updated = await client.patch(
@@ -160,7 +156,7 @@ async def test_unlinked_student_and_teacher_mutations_are_not_recorded(
     teacher_update = await client.patch(
         "/api/v1/auth/me",
         json={"full_name": "Updated Teacher"},
-        headers=_headers(teacher),
+        headers=auth_headers(teacher),
     )
     assert teacher_update.status_code == 200
     assert [
@@ -176,12 +172,12 @@ async def test_unlinked_student_and_teacher_mutations_are_not_recorded(
     db_session.add(admin)
     await db_session.commit()
     profile_url = f"/api/v1/auth/users/{student.id}/student-profile"
-    admin_created = await client.post(profile_url, json={}, headers=_headers(admin))
+    admin_created = await client.post(profile_url, json={}, headers=auth_headers(admin))
     assert admin_created.status_code == 201
     admin_update = await client.put(
         profile_url,
         json={"notification_homework": 6},
-        headers=_headers(admin),
+        headers=auth_headers(admin),
     )
     assert admin_update.status_code == 200
     assert [

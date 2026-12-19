@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.auth.models import User
 from backend.events.utils import assert_can_assign_user
 from backend.exceptions import Forbidden
+from tests.auth_support import bearer_headers
 
 
 async def _register_and_login(
@@ -29,10 +30,6 @@ async def _register_and_login(
     )
     assert login.status_code == 200, login.text
     return registration.json()["id"], login.json()["access_token"]
-
-
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
 
 
 async def test_teacher_student_picker_paginates_and_filters_inactive_and_unlinked(
@@ -68,12 +65,12 @@ async def test_teacher_student_picker_paginates_and_filters_inactive_and_unlinke
     first_page = await client.get(
         "/api/v1/auth/teacher/students",
         params={"skip": 0, "limit": 2},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     second_page = await client.get(
         "/api/v1/auth/teacher/students",
         params={"skip": 2, "limit": 2},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert first_page.status_code == 200, first_page.text
     assert second_page.status_code == 200, second_page.text
@@ -108,7 +105,7 @@ async def test_student_picker_enforces_role_and_returns_empty_unrelated_roster(
         client, "picker-student@test.com", "STUDENT"
     )
     student_response = await client.get(
-        "/api/v1/auth/teacher/students", headers=_headers(student_token)
+        "/api/v1/auth/teacher/students", headers=bearer_headers(student_token)
     )
     assert student_response.status_code == 403
 
@@ -117,7 +114,7 @@ async def test_student_picker_enforces_role_and_returns_empty_unrelated_roster(
     )
     unrelated_response = await client.get(
         "/api/v1/auth/teacher/students",
-        headers=_headers(unrelated_teacher_token),
+        headers=bearer_headers(unrelated_teacher_token),
     )
     assert unrelated_response.status_code == 200, unrelated_response.text
     assert unrelated_response.json() == {"items": [], "total": 0}
@@ -132,6 +129,6 @@ async def test_teacher_student_picker_rejects_unbounded_page_size(
     response = await client.get(
         "/api/v1/auth/teacher/students",
         params={"limit": 101},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert response.status_code == 422

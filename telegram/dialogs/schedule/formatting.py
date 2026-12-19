@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from i18n import t
 from telegram.api import ScheduleDay, ScheduleItem, ScheduleResponse
-from telegram.shared.inputs import format_compact_schedule_date, format_human_time
+from telegram.shared.inputs import format_human_date, format_human_time
 
 ViewerRole = Literal["TEACHER", "STUDENT"]
 MAX_MESSAGE_UTF16_UNITS = 3500
@@ -41,14 +41,17 @@ def format_schedule_pages(
     zone = ZoneInfo(response.timezone)
     current_date = response.generated_at.astimezone(zone).date()
     updated_at = response.generated_at.astimezone(zone)
-    updated_date = format_compact_schedule_date(
-        current_date, reference_date=current_date
+    updated_date = format_human_date(
+        current_date, reference_date=current_date, short_month=True, weekday=True
     )
     updated_time = format_human_time(updated_at)
     header_lines: tuple[_TextLine, ...] = ()
     if source == "cached":
-        range_start = format_compact_schedule_date(
-            response.days[0].date, reference_date=current_date
+        range_start = format_human_date(
+            response.days[0].date,
+            reference_date=current_date,
+            short_month=True,
+            weekday=True,
         )
         range_title = (
             t("bot.schedule.day_title", date=range_start)
@@ -142,7 +145,9 @@ def _day_chunks(
     suppress_empty_today_now: bool,
     show_now: bool,
 ) -> list[tuple[_TextLine, ...]]:
-    heading = format_compact_schedule_date(day.date, reference_date=current_date)
+    heading = format_human_date(
+        day.date, reference_date=current_date, short_month=True, weekday=True
+    )
     heading_line = _TextLine(f"<b>{heading}</b>", heading)
     is_current_day = day.date == current_date
 
@@ -197,11 +202,11 @@ def _render_item(
     if start.date() == end.date():
         interval = f"{start_clock}–{end_clock}"
     else:
-        start_date = format_compact_schedule_date(
-            start.date(), reference_date=reference_date
+        start_date = format_human_date(
+            start.date(), reference_date=reference_date, short_month=True, weekday=True
         )
-        end_date = format_compact_schedule_date(
-            end.date(), reference_date=reference_date
+        end_date = format_human_date(
+            end.date(), reference_date=reference_date, short_month=True, weekday=True
         )
         interval = f"{start_date} {start_clock}–{end_date} {end_clock}"
 

@@ -113,7 +113,7 @@ boundary, not their completed verification records.
   `EventValidator.validate_all` composes `TimeValidation`, user checks, and
   `validate_schedule_change`; these are wired, not dead code.
   The generic [event router](../../backend/events/router.py) is empty and its
-  [dependency aliases](../../backend/events/dependencies.py) are not the
+  `backend/events/dependencies.py` aliases (since removed) are not the
   break write path. Do not route this work through them or schedule unrelated
   cleanup.
 - Existing break/vacation test helpers assert date deletion but not time

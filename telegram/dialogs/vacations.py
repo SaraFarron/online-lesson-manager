@@ -27,12 +27,11 @@ from telegram.api import (
 from telegram.dialogs.home import open_home
 from telegram.shared.access import backend
 from telegram.shared.date_cleanup import delete_accepted_date_message
-from telegram.shared.feedback import feedback_block
+from telegram.shared.feedback import feedback_block, input_error
 from telegram.shared.inputs import (
-    ParsedScheduleDate,
     format_human_date,
     format_schedule_date_confirmation,
-    parse_schedule_date,
+    parse_local_date,
 )
 
 VACATION_PAGE_SIZE = 20
@@ -128,11 +127,6 @@ def _vacation_label(item: EventManagementItem, timezone: str, viewer_id: str) ->
     if str(item.user_id) == viewer_id:
         return dates
     return f"{item.subject_label} · {dates}"
-
-
-def _parse_local_date(manager: DialogManager, value: str) -> ParsedScheduleDate:
-    timezone = ZoneInfo(manager.dialog_data["viewer_timezone"])
-    return parse_schedule_date(value, datetime.now(timezone).date())
 
 
 async def _load_page(
@@ -483,7 +477,7 @@ async def _date_input(
     message: Message, manager: DialogManager, value: str, field: str
 ) -> None:
     try:
-        parsed = _parse_local_date(manager, value)
+        parsed = parse_local_date(manager, value)
         other_date = manager.dialog_data.get(
             "end_date" if field == "start_date" else "start_date"
         )
@@ -508,16 +502,6 @@ async def _date_input(
         await manager.switch_to(VacationScreens.confirm_date, show_mode=ShowMode.EDIT)
     else:
         await _accept_date(manager, message)
-
-
-async def date_input_error(
-    _message: Message,
-    _widget: ManagedTextInput[str],
-    manager: DialogManager,
-    error: ValueError,
-) -> None:
-    manager.dialog_data["error"] = str(error)
-    manager.show_mode = ShowMode.EDIT
 
 
 async def confirm_date(
@@ -863,12 +847,6 @@ async def reload_vacations(
     await _reload_detail(callback, manager)
 
 
-async def back_to_menu(
-    callback: CallbackQuery, _button: Button, manager: DialogManager
-) -> None:
-    await _load_page(callback, manager, int(manager.dialog_data.get("skip", 0)))
-
-
 async def back_to_list(
     callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
@@ -1143,7 +1121,7 @@ def build_vacation_dialog() -> Dialog:
             TextInput(
                 "start_date",
                 on_success=start_date_input,
-                on_error=date_input_error,
+                on_error=input_error,
             ),
             Button(
                 Const(t("bot.vacations.change_assignee_button")),
@@ -1154,7 +1132,7 @@ def build_vacation_dialog() -> Dialog:
             Button(
                 Const(t("bot.common.back")), id="back", on_click=back_from_field_editor
             ),
-            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=VacationScreens.start_date,
             getter=start_date_data,
         ),
@@ -1182,7 +1160,7 @@ def build_vacation_dialog() -> Dialog:
         ),
         Window(
             Format(template("bot.vacations.prompt_window", "feedback", "prompt")),
-            TextInput("end_date", on_success=end_date_input, on_error=date_input_error),
+            TextInput("end_date", on_success=end_date_input, on_error=input_error),
             Button(
                 Const(t("bot.vacations.change_assignee_button")),
                 id="change_assignee",
@@ -1192,7 +1170,7 @@ def build_vacation_dialog() -> Dialog:
             Button(
                 Const(t("bot.common.back")), id="back", on_click=back_from_field_editor
             ),
-            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=VacationScreens.end_date,
             getter=end_date_data,
         ),
@@ -1236,7 +1214,7 @@ def build_vacation_dialog() -> Dialog:
                 on_click=reload_vacations,
                 when="can_reload",
             ),
-            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_menu),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=VacationScreens.review,
             getter=review_data,
         ),

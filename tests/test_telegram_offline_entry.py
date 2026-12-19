@@ -8,8 +8,7 @@ from telegram.api import (
     ScheduleSnapshotCache,
 )
 from telegram.runtime import build_dispatcher
-from tests.bot_support import BotDriver
-from tests.test_bot_onboarding import teacher_defaults
+from tests.bot_support import BotDriver, teacher_defaults
 
 
 def _button_labels(driver: BotDriver) -> list[str]:

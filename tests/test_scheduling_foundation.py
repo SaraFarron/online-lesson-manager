@@ -12,10 +12,7 @@ from backend.events.visibility import (
     VacationVisibilityReason,
     filter_vacation_visibility,
 )
-
-
-def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+from tests.auth_support import bearer_headers
 
 
 async def _register_and_login(
@@ -50,7 +47,7 @@ async def _teacher_with_students(
     profile = await client.post(
         f"/api/v1/auth/users/{teacher_id}/teacher-profile",
         json={"code": f"join-{suffix}"},
-        headers=_headers(teacher_token),
+        headers=bearer_headers(teacher_token),
     )
     assert profile.status_code == 201, profile.text
 
@@ -62,7 +59,7 @@ async def _teacher_with_students(
         linked = await client.post(
             "/api/v1/auth/me/teacher",
             json={"teacher_code": f"join-{suffix}"},
-            headers=_headers(student_token),
+            headers=bearer_headers(student_token),
         )
         assert linked.status_code == 200, linked.text
         students.append((student_id, student_token))
@@ -75,7 +72,7 @@ async def test_full_scheduling_foundation_lifecycle(
 ) -> None:
     teacher_id, teacher_token, students = await _teacher_with_students(client)
     student_id, student_token = students[0]
-    teacher_headers = _headers(teacher_token)
+    teacher_headers = bearer_headers(teacher_token)
 
     one_off = await client.post(
         "/api/v1/lessons/",
@@ -143,7 +140,7 @@ async def test_full_scheduling_foundation_lifecycle(
 
     vacation = await client.post(
         "/api/v1/vacations/",
-        headers=_headers(student_token),
+        headers=bearer_headers(student_token),
         json={
             "start": "2027-01-19T10:15:00Z",
             "end": "2027-01-19T10:45:00Z",
@@ -170,7 +167,7 @@ async def test_full_scheduling_foundation_lifecycle(
 
     vacation_delete = await client.delete(
         f"/api/v1/vacations/{vacation.json()['id']}",
-        headers=_headers(student_token),
+        headers=bearer_headers(student_token),
     )
     assert vacation_delete.status_code == 204
     after_vacation = await load_raw_occurrences(

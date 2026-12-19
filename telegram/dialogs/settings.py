@@ -22,7 +22,7 @@ from telegram.api import (
     TeacherProfileUpdate,
 )
 from telegram.dialogs.home import open_home
-from telegram.shared.feedback import feedback_block
+from telegram.shared.feedback import feedback_block, input_error
 from telegram.shared.inputs import (
     DAY_NAMES,
     digest_clock,
@@ -31,7 +31,6 @@ from telegram.shared.inputs import (
     parse_timezone,
 )
 
-ACCOUNT_FIELDS = ("timezone", "notification_lessons_today")
 TEACHER_FIELDS = (
     "work_start",
     "work_end",
@@ -469,16 +468,6 @@ async def field_input(
     await manager.switch_to(_section_state(section), show_mode=ShowMode.EDIT)
 
 
-async def field_input_error(
-    _message: Message,
-    _widget: ManagedTextInput[str],
-    manager: DialogManager,
-    error: ValueError,
-) -> None:
-    manager.dialog_data["error"] = str(error)
-    manager.show_mode = ShowMode.EDIT
-
-
 async def edit_working_days(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
@@ -697,12 +686,6 @@ async def _reload_settings(callback: CallbackQuery, manager: DialogManager) -> N
 
 
 async def reload_settings(
-    callback: CallbackQuery, _button: Button, manager: DialogManager
-) -> None:
-    await _reload_settings(callback, manager)
-
-
-async def retry_settings(
     callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
     await _reload_settings(callback, manager)
@@ -1072,7 +1055,7 @@ def build_settings_dialog() -> Dialog:
                     "notice",
                 )
             ),
-            TextInput("value", on_success=field_input, on_error=field_input_error),
+            TextInput("value", on_success=field_input, on_error=input_error),
             Button(Const(t("bot.common.back")), id="back", on_click=back_to_section),
             state=SettingsScreens.field,
             getter=field_data,
@@ -1131,7 +1114,7 @@ def build_settings_dialog() -> Dialog:
             Button(
                 Const(t("bot.settings.reload_button")),
                 id="retry",
-                on_click=retry_settings,
+                on_click=reload_settings,
             ),
             Button(
                 Const(t("bot.settings.home_button")),

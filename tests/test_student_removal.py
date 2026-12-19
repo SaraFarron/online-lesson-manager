@@ -1,7 +1,7 @@
 import asyncio
 import os
 import uuid
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
@@ -29,7 +29,6 @@ from backend.auth.models import (
 )
 from backend.auth.removal import confirm_student_removal, preview_student_removal
 from backend.auth.schemas import StudentRemovalConfirm
-from backend.auth.utils import create_access_token
 from backend.constants import EventType
 from backend.events.constants import RecurrenceMode
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
@@ -38,14 +37,14 @@ from backend.events.schemas import EventCreate
 from backend.events.time_utils import to_storage_utc
 from backend.events.validators import EventValidator
 from backend.exceptions import Conflict, Forbidden, NotFound
-from backend.homework.config import HomeworkConfig, get_homework_settings
+from backend.homework.config import HomeworkConfig
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.homework.schemas import HomeworkSubmissionCreate
 from backend.homework.services.submissions import create_submission
-from backend.main import app
 from backend.models import Base
 from backend.notifications.constants import NotificationState, NotificationType
 from backend.notifications.models import NotificationIntent
+from tests.auth_support import auth_headers
 
 
 @pytest.fixture(params=("sqlite", "postgresql"))
@@ -91,20 +90,6 @@ async def removal_session_factory(
                 f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'
             )
         await engine.dispose()
-
-
-@pytest.fixture
-def homework_storage(tmp_path: Path) -> Generator[Path]:
-    config = HomeworkConfig(STORAGE_PATH=tmp_path)
-    app.dependency_overrides[get_homework_settings] = lambda: config
-    try:
-        yield tmp_path
-    finally:
-        app.dependency_overrides.pop(get_homework_settings, None)
-
-
-def _auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
 
 
 async def _linked_users(
@@ -364,8 +349,8 @@ async def test_confirm_removal_retains_history_and_homework_and_retries_safely(
     teacher_submission_intent_id = teacher_submission_intent.id
     teacher_lesson_intent_id = teacher_lesson_intent.id
     unrelated_intent_id = unrelated_intent.id
-    teacher_headers = _auth(teacher)
-    student_headers = _auth(student)
+    teacher_headers = auth_headers(teacher)
+    student_headers = auth_headers(student)
 
     preview_response = await client.post(
         f"/api/v1/auth/teacher/students/{student.id}/removal/preview",
@@ -504,7 +489,7 @@ async def test_stale_removal_preview_is_rejected_without_mutation(
 
     preview = await client.post(
         f"/api/v1/auth/teacher/students/{student.id}/removal/preview",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
     )
     assert preview.status_code == 200, preview.text
     created_lesson = Event(
@@ -519,7 +504,7 @@ async def test_stale_removal_preview_is_rejected_without_mutation(
 
     confirmation = await client.post(
         f"/api/v1/auth/teacher/students/{student.id}/removal/confirm",
-        headers=_auth(teacher),
+        headers=auth_headers(teacher),
         json={
             "preview_token": preview.json()["confirmation_token"],
             "operation_key": str(uuid.uuid4()),

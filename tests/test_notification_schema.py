@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.models import StudentProfile, User
 from backend.notifications.models import NotificationIntent
+from tests.auth_support import bearer_headers
 
 MIGRATION_PATH = (
     Path(__file__).parents[1]
@@ -73,10 +74,6 @@ async def _register_and_login(
     return register.json()["id"], login.json()["access_token"]
 
 
-def _auth_header(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
 async def test_homework_push_preferences_default_and_update_independently(
     client: AsyncClient,
     db_session: AsyncSession,
@@ -84,7 +81,7 @@ async def test_homework_push_preferences_default_and_update_independently(
     teacher_id, teacher_token = await _register_and_login(
         client, "notification-teacher@example.com", "TEACHER"
     )
-    teacher_headers = _auth_header(teacher_token)
+    teacher_headers = bearer_headers(teacher_token)
     teacher_profile_url = f"/api/v1/auth/users/{teacher_id}/teacher-profile"
     teacher_created = await client.post(
         teacher_profile_url,
@@ -117,7 +114,7 @@ async def test_homework_push_preferences_default_and_update_independently(
     student_id, student_token = await _register_and_login(
         client, "notification-student@example.com", "STUDENT"
     )
-    student_headers = _auth_header(student_token)
+    student_headers = bearer_headers(student_token)
     student_profile_url = f"/api/v1/auth/users/{student_id}/student-profile"
     student_created = await client.post(
         student_profile_url,
@@ -173,7 +170,7 @@ async def test_homework_push_preferences_default_and_update_independently(
     unauthorized = await client.put(
         teacher_profile_url,
         json={"notification_homework_submission": True},
-        headers=_auth_header(other_teacher_token),
+        headers=bearer_headers(other_teacher_token),
     )
     assert unauthorized.status_code == 403, unauthorized.text
 

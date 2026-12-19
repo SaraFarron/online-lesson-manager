@@ -190,11 +190,6 @@ class Token(BaseModel):
     token_type: str = "bearer"
 
 
-class TokenPayload(BaseModel):
-    sub: str  # user_id as string
-    exp: int | None = None
-
-
 class StudentJoinTeacher(BaseModel):
     teacher_code: TeacherCode
 

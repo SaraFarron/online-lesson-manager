@@ -734,8 +734,6 @@ class BackendClient:
                 raise HomeworkOutcomeUnknown(
                     requires_operation_key=False
                 ) from retry_error
-            else:
-                return
 
     async def delete_homework_assignment(
         self,

@@ -4,7 +4,7 @@ FROM python:3.14-slim AS builder
 WORKDIR /app
 
 # Install uv from the official image
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.11.30 /uv /uvx /bin/
 
 # Copy dependency manifests first (layer-cache friendly)
 COPY pyproject.toml uv.lock* ./
@@ -27,6 +27,7 @@ COPY --from=builder /app/.venv /app/.venv
 # Copy application code and migration files
 COPY backend/       ./backend/
 COPY telegram/      ./telegram/
+COPY i18n/          ./i18n/
 COPY templates/     ./templates/
 COPY static/        ./static/
 COPY alembic/   ./alembic/
