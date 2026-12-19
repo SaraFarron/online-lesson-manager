@@ -15,7 +15,7 @@ from aiogram_dialog.widgets.kbd import Button, Column, Group, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import BaseModel, ValidationError
 
-from i18n import t, template
+from i18n import plural, t, template
 from telegram.api import (
     BackendError,
     BackendOutcomeUnknown,
@@ -640,7 +640,7 @@ def _draft_local_interval(
         seconds=data.get("end_seconds", 0) if end_seconds is None else end_seconds
     )
     if end <= start:
-        raise ValueError("The break end time must be after its start time.")
+        raise ValueError(t("bot.breaks.end_before_start_error"))
     return start, end
 
 
@@ -730,7 +730,7 @@ async def _apply_start_time(
                     start_time=start_time,
                     start_seconds=0,
                     error="",
-                    notice="Enter an end time after the new start time.",
+                    notice=t("bot.breaks.end_after_new_start"),
                 )
                 _invalidate_preview(data)
                 await _delete_accepted_time(message, manager)
@@ -753,10 +753,7 @@ async def _apply_start_time(
             _finish_field_edit(data)
             _invalidate_preview(data)
             if data["cutoff_invalid"]:
-                data["error"] = (
-                    "The current series end no longer includes the first break. "
-                    "Change the series end before saving."
-                )
+                data["error"] = t("bot.breaks.series_end_excludes_first")
             else:
                 data["error"] = ""
             await _delete_accepted_time(message, manager)
@@ -914,7 +911,7 @@ async def select_start_slot(
         raise ValueError("Break management requires a private chat")
     slot = find_slot(manager.dialog_data, item)
     if slot is None:
-        manager.dialog_data["error"] = "Choose a time from the current list."
+        manager.dialog_data["error"] = t("bot.breaks.choose_from_list")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _apply_start_time(
@@ -936,7 +933,7 @@ async def select_end_slot(
         raise ValueError("Break management requires a private chat")
     slot = find_slot(manager.dialog_data, item)
     if slot is None:
-        manager.dialog_data["error"] = "Choose a time from the current list."
+        manager.dialog_data["error"] = t("bot.breaks.choose_from_list")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _apply_end_time(
@@ -1021,7 +1018,7 @@ async def cutoff_date_input(
     try:
         parsed = _parse_local_date(manager, value)
         if parsed.value < date.fromisoformat(manager.dialog_data["start_date"]):
-            raise ValueError("The series end date cannot be before its first break.")
+            raise ValueError(t("bot.breaks.series_end_before_first"))
     except (OverflowError, ValueError) as exc:
         manager.dialog_data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -1089,7 +1086,7 @@ async def _resolve_cutoff_date(
         cutoff = resolution.end.utc
         start = datetime.fromisoformat(data["resolution"]["start"]["utc"])
         if cutoff <= start:
-            raise ValueError("The series end date must include its first break.")
+            raise ValueError(t("bot.breaks.series_end_must_include_first"))
     except (BackendError, BackendUnavailable, OverflowError, ValueError) as exc:
         data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -1178,25 +1175,41 @@ def _resolved_instant(utc: datetime, local: datetime) -> dict[str, Any]:
 def _review_text(manager: DialogManager) -> str:
     data = manager.dialog_data
     resolution = LocalIntervalResolution.model_validate(data["resolution"])
-    action = "Update" if data.get("form_action") == "edit" else "Create"
-    text = (
-        f"{action} {'weekly' if _kind(manager) == 'weekly' else 'one-time'} break\n"
-        f"Break time: {_format_interval(resolution.start.utc, resolution.end.utc, resolution.timezone)}\n"
-        f"Timezone: {resolution.timezone}"
+    action = t(
+        "bot.breaks.action_edit"
+        if data.get("form_action") == "edit"
+        else "bot.breaks.action_create"
+    )
+    kind = t(
+        "bot.breaks.kind_weekly"
+        if _kind(manager) == "weekly"
+        else "bot.breaks.kind_one_time"
+    )
+    interval = _format_interval(
+        resolution.start.utc, resolution.end.utc, resolution.timezone
+    )
+    text = "\n".join(
+        [
+            t("bot.breaks.review_heading", action=action, kind=kind),
+            t("bot.breaks.break_time_line", interval=interval),
+            t("bot.breaks.timezone_line", timezone=resolution.timezone),
+        ]
     )
     if _kind(manager) == "weekly":
         interval_end = data.get("interval_end")
         if interval_end is None:
-            text += "\nNo end date"
+            text += t("bot.breaks.no_end_date_line")
         else:
             inclusive_end = _inclusive_cutoff_date(
                 interval_end, data["viewer_timezone"]
             )
             if inclusive_end is None:
-                raise ValueError("The recurring break cutoff is unavailable.")
-            text += (
-                f"\nLast break date (inclusive): "
-                f"{_format_date(date.fromisoformat(inclusive_end), data['viewer_timezone'])}"
+                raise ValueError(t("bot.breaks.cutoff_unavailable_error"))
+            text += t(
+                "bot.breaks.last_date_line",
+                date=_format_date(
+                    date.fromisoformat(inclusive_end), data["viewer_timezone"]
+                ),
             )
     if data.get("form_action") == "edit" and _kind(manager) == "weekly":
         detail = _detail(manager)
@@ -1210,10 +1223,7 @@ def _review_text(manager: DialogManager) -> str:
             )
             != detail.interval_end
         ):
-            text += (
-                "\nChanging the recurring break's date, time, or cutoff does not "
-                "restore lessons previously displaced by this break."
-            )
+            text += t("bot.breaks.recurrence_changed_note")
     return text
 
 
@@ -1222,7 +1232,7 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     try:
         review = _review_text(dialog_manager)
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
-        review = f"Review could not be displayed: {exc}"
+        review = t("bot.breaks.review_unavailable", error=exc)
     blocked = bool(data.get("needs_reload") or data.get("outcome_unknown"))
     valid_resolution = data.get("resolution") is not None
     cutoff_invalid = bool(data.get("cutoff_invalid"))
@@ -1233,9 +1243,11 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
             warning=str(data.get("warning", "")),
         ),
         "notice": escape(str(data.get("notice", ""))),
-        "save_label": "Save break"
-        if data.get("form_action") == "create"
-        else "Save change",
+        "save_label": t(
+            "bot.breaks.save_break_button"
+            if data.get("form_action") == "create"
+            else "bot.breaks.save_change_button"
+        ),
         "can_submit": (
             valid_resolution
             and not cutoff_invalid
@@ -1275,7 +1287,7 @@ async def submit_review(
     try:
         payload = _build_payload(manager)
     except (ValidationError, ValueError, OverflowError) as exc:
-        data["error"] = f"Review could not be submitted: {exc}"
+        data["error"] = t("bot.breaks.submit_failed", error=exc)
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _send_write(callback, manager, payload, confirm_displacement=False)
@@ -1302,7 +1314,7 @@ def _build_payload(manager: DialogManager) -> BaseModel:
         )
     interval = detail.interval if detail is not None else 7
     if interval is None:
-        raise ValueError("The recurring break interval is unavailable.")
+        raise ValueError(t("bot.breaks.interval_unavailable_error"))
     if detail is None:
         return RecurrentEventCreatePayload(
             start=resolution.start.utc,
@@ -1410,7 +1422,9 @@ async def _send_write(
         needs_reload=False,
         operation=None,
         preview=None,
-        notice="Break updated." if is_edit else "Break created.",
+        notice=t(
+            "bot.breaks.updated_notice" if is_edit else "bot.breaks.created_notice"
+        ),
         error="",
     )
     if is_edit:
@@ -1469,13 +1483,21 @@ async def next_preview(
 
 
 def _occurrence_label(occurrence: DisplacedOccurrence, timezone: str) -> str:
-    kind = "One-time lesson" if occurrence.source_kind == "event" else "Weekly lesson"
+    kind = t(
+        "bot.breaks.kind_one_time_lesson"
+        if occurrence.source_kind == "event"
+        else "bot.breaks.kind_weekly_lesson"
+    )
     label = f"{kind} · {_format_interval(occurrence.start, occurrence.end, timezone)}"
     if occurrence.automatic_break is not None:
-        label += (
-            "\n  Auto break: "
-            f"{format_duration(occurrence.automatic_break.duration_minutes)} · "
-            f"{_format_interval(occurrence.automatic_break.start, occurrence.automatic_break.end, timezone)}"
+        label += t(
+            "bot.breaks.auto_break_line",
+            duration=format_duration(occurrence.automatic_break.duration_minutes),
+            interval=_format_interval(
+                occurrence.automatic_break.start,
+                occurrence.automatic_break.end,
+                timezone,
+            ),
         )
     return label
 
@@ -1486,11 +1508,7 @@ async def displacement_data(dialog_manager: DialogManager, **_: Any) -> dict[str
     skip = int(data.get("preview_skip", 0))
     items = preview.affected_occurrences[skip : skip + DISPLACEMENT_PAGE_SIZE]
     total = len(preview.affected_occurrences)
-    warning = (
-        "Confirming permanently deletes overlapping one-time lessons and "
-        "cancels exact weekly occurrences. Deleting this break later will not "
-        "restore them."
-    )
+    warning = t("bot.breaks.displacement_warning")
     return {
         "affected": "\n".join(
             escape(_occurrence_label(item, data["viewer_timezone"])) for item in items
@@ -1553,7 +1571,7 @@ async def cancel_displacement(
         pending_payload=None,
         preview_skip=0,
         error="",
-        notice="No break changes were made.",
+        notice=t("bot.breaks.no_changes_notice"),
     )
     await manager.switch_to(BreakScreens.review, show_mode=ShowMode.EDIT)
 
@@ -1608,7 +1626,7 @@ async def delete_break(
         return
 
     data.update(submitting=False, operation=None, preview=None, error="")
-    data["notice"] = "Break deleted. Displaced lessons were not restored."
+    data["notice"] = t("bot.breaks.deleted_notice")
     await _load_page(callback, manager, int(data["skip"]))
 
 
@@ -1622,10 +1640,7 @@ async def reload_state(
     if operation == "create":
         data.update(outcome_unknown=False, needs_reload=False, preview=None)
         await _load_page(callback, manager, int(data["skip"]))
-        manager.dialog_data["warning"] = (
-            "The break list was reloaded. Check it before retrying; "
-            "no write was repeated."
-        )
+        manager.dialog_data["warning"] = t("bot.breaks.list_reloaded_warning")
         return
     detail = _detail(manager)
     try:
@@ -1642,7 +1657,7 @@ async def reload_state(
                 outcome_unknown=False,
                 needs_reload=False,
                 notice="",
-                warning="The break is no longer available. No write was repeated.",
+                warning=t("bot.breaks.no_longer_available_warning"),
                 error="",
                 operation=None,
             )
@@ -1661,7 +1676,7 @@ async def reload_state(
         operation=None,
         preview=None,
         error="",
-        warning="Current break details were reloaded. No write was repeated.",
+        warning=t("bot.breaks.details_reloaded_warning"),
         notice="",
     )
     await manager.switch_to(BreakScreens.detail, show_mode=ShowMode.EDIT)
@@ -1692,21 +1707,26 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     data = dialog_manager.dialog_data
     detail = EventManagementDetail.model_validate(data["detail"])
     timezone = data["viewer_timezone"]
-    text = (
-        f"{'Recurring' if detail.is_recurrent else 'One-time'} break\n"
-        f"Break time: {_format_interval(detail.start, detail.end, timezone)}"
+    title = t(
+        "bot.breaks.recurring_title"
+        if detail.is_recurrent
+        else "bot.breaks.one_time_title"
     )
+    interval = _format_interval(detail.start, detail.end, timezone)
+    text = f"{title}\n{t('bot.breaks.break_time_line', interval=interval)}"
     if detail.is_recurrent:
         assert detail.interval is not None
-        text += f"\nRepeats every {detail.interval} days"
+        text += plural("bot.breaks.repeats_every", detail.interval)
         if detail.interval_end is None:
-            text += "\nNo end date"
+            text += t("bot.breaks.no_end_date_line")
         else:
             last_day = detail.interval_end.astimezone(
                 ZoneInfo(timezone)
             ).date() - timedelta(days=1)
-            text += f"\nLast break date (inclusive): {_format_date(last_day, timezone)}"
-    text += f"\nTimezone: {timezone}"
+            text += t(
+                "bot.breaks.last_date_line", date=_format_date(last_day, timezone)
+            )
+    text += f"\n{t('bot.breaks.timezone_line', timezone=timezone)}"
     blocked = bool(data.get("needs_reload") or data.get("outcome_unknown"))
     return {
         "detail_text": escape(text),
@@ -1726,13 +1746,13 @@ async def list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]:
     skip = int(data.get("skip", 0))
     total = int(data.get("total", 0))
     return {
-        "title": "Manage breaks. Tap a break to remove it.",
+        "title": t("bot.breaks.list_title"),
         "timezone": escape(data["viewer_timezone"]),
         "breaks": [
             (_break_label(item, data["viewer_timezone"]), str(item.id))
             for item in items
         ],
-        "empty_state": "No breaks." if total == 0 else "",
+        "empty_state": t("bot.breaks.empty_list") if total == 0 else "",
         "feedback": feedback_block(
             error=str(data.get("error", "")),
             warning=str(data.get("warning", "")),
@@ -1771,25 +1791,28 @@ def _slot_view(data: dict[str, Any]) -> dict[str, Any]:
     start_date = data.get("start_date")
     failed = bool(data.get("slots_failed"))
     has_slots = bool(data.get("slot_options"))
-    retry_prompt = "Choose retry or enter the time manually."
+    retry_prompt = t("bot.breaks.retry_prompt")
     if failed:
         start_prompt = end_prompt = retry_prompt
     else:
         start_prompt = (
-            "Choose the break start time."
+            t("bot.breaks.start_time_prompt")
             if has_slots
             else (
-                "No free break times on "
-                f"{_format_date(date.fromisoformat(start_date), data['viewer_timezone'])}. "
-                "Choose another date."
+                t(
+                    "bot.breaks.no_free_times_prompt",
+                    date=_format_date(
+                        date.fromisoformat(start_date), data["viewer_timezone"]
+                    ),
+                )
                 if start_date
                 else ""
             )
         )
         end_prompt = (
-            "Choose the break end time."
+            t("bot.breaks.end_time_prompt")
             if has_slots
-            else "No end time fits after this start. Change the start time."
+            else t("bot.breaks.no_end_time_prompt")
         )
     return {
         **slot_picker_data(data),

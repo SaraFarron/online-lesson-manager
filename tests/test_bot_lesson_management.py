@@ -498,6 +498,11 @@ async def test_deleting_one_time_lesson_requires_confirmation(
         assert t("bot.lessons.confirm_delete_breaks_note") in (
             driver.session.last_message.text
         )
+        assert (
+            f"{t('bot.lessons.confirm_delete_one_time')} "
+            f"{t('bot.lessons.confirm_delete_breaks_note').strip()}"
+            in driver.session.last_message.text
+        )
         assert await db_session.get(Event, event.id) is not None
         await driver.click(t("bot.common.cancel"))
         assert await db_session.get(Event, event.id) is not None
@@ -630,6 +635,9 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
         assert t("bot.lessons.confirm_cancel_break_removed") in (
             driver.session.last_message.text
         )
+        assert t("bot.lessons.confirm_cancel_break_removed").strip() in (
+            driver.session.last_message.text.splitlines()
+        )
         assert (
             len(
                 list(
@@ -761,7 +769,7 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
         await driver.text("17/11/2026")
         await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("12:00")
-        assert "The original weekly occurrence will be cancelled" in (
+        assert t("bot.lessons.review_move_cancels_source") in (
             driver.session.last_message.text
         )
         assert t(
@@ -1063,7 +1071,10 @@ async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
         await driver.click(
             f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 28 окт. в 10:00"
         )
-        assert "First lesson:" in driver.session.last_message.text
+        assert (
+            t("bot.lessons.first_lesson_label", interval="")
+            in driver.session.last_message.text
+        )
         assert "До:" not in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)

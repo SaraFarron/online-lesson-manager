@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator, Generator
+from itertools import count
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -16,6 +17,17 @@ from backend.models import Base
 from backend.notifications import models as notifications_models  # noqa: F401
 from backend.telegram.config import TelegramConfig
 from backend.telegram.dependencies import get_telegram_settings
+
+
+@pytest.fixture(autouse=True)
+def _unique_dialog_intent_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    # aiogram-dialog derives stack and intent ids from the wall-clock second plus a
+    # random offset of 0-99, so two transitions in the same second can collide and
+    # the dialog resets its stack mid-flow. Hand out per-test unique ids instead.
+    from aiogram_dialog.api.entities import stack
+
+    ids = count(1)
+    monkeypatch.setattr(stack, "new_int_id", lambda: next(ids))
 
 
 @pytest.fixture(autouse=True)

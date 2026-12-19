@@ -227,6 +227,9 @@ async def test_teacher_books_student_and_omits_default_duration(
         assert t("bot.lessons.review_autobreak_new", duration="5 минут") in (
             driver.session.last_message.text
         )
+        assert t("bot.lessons.review_autobreak_new", duration="5 минут").strip() in (
+            driver.session.last_message.text.splitlines()
+        )
         await driver.click(t("bot.lessons.change_assignee_button"))
         assert "Сейчас: Alice Learner" in driver.session.last_message.text
         await driver.click(t("bot.common.back"))
@@ -408,8 +411,14 @@ async def test_teacher_creates_custom_weekly_personal_lesson(
         assert t("bot.lessons.review_custom_duration") in (
             driver.session.last_message.text
         )
+        assert t("bot.lessons.review_custom_duration").strip() in (
+            driver.session.last_message.text.splitlines()
+        )
         assert t("bot.lessons.review_autobreak_each", duration="5 минут") in (
             driver.session.last_message.text
+        )
+        assert t("bot.lessons.review_autobreak_each", duration="5 минут").strip() in (
+            driver.session.last_message.text.splitlines()
         )
         await driver.click(t("bot.lessons.edit_duration_button"))
         await driver.click(

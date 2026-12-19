@@ -367,10 +367,10 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
 def _format_detail(
     detail: EventManagementDetail, timezone: str, *, show_breaks: bool
 ) -> str:
-    text = t(
-        "bot.lessons.detail_header",
-        subject=detail.subject_label,
-        interval=_format_interval(detail.start, detail.end, timezone),
+    first_lesson = _format_interval(detail.start, detail.end, timezone)
+    text = (
+        f"{detail.subject_label}\n"
+        f"{t('bot.lessons.first_lesson_label', interval=first_lesson)}"
     )
     if detail.is_recurrent:
         assert detail.interval is not None
@@ -985,22 +985,26 @@ def _review_text(manager: DialogManager) -> str:
         start, end = _resolved_interval(
             data["move_resolution"], _duration_seconds(detail)
         )
-        return t(
-            "bot.lessons.review_move_occurrence",
-            from_interval=_format_interval(
-                occurrence.start, occurrence.end, data["viewer_timezone"]
-            ),
-            to_interval=_format_interval(start, end, data["viewer_timezone"]),
-            duration=_format_duration_seconds(_duration_seconds(detail)),
-            timezone=data["viewer_timezone"],
-        ) + (
-            "\n"
-            + _automatic_break_text(
-                detail.post_break_minutes,
-                relation=t("bot.lessons.relation_replacement_lesson"),
+        return (
+            t(
+                "bot.lessons.review_move_occurrence",
+                from_interval=_format_interval(
+                    occurrence.start, occurrence.end, data["viewer_timezone"]
+                ),
+                to_interval=_format_interval(start, end, data["viewer_timezone"]),
+                duration=_format_duration_seconds(_duration_seconds(detail)),
+                timezone=data["viewer_timezone"],
             )
-            if _shows_breaks(data)
-            else ""
+            + t("bot.lessons.review_move_cancels_source")
+            + (
+                "\n"
+                + _automatic_break_text(
+                    detail.post_break_minutes,
+                    relation=t("bot.lessons.relation_replacement_lesson"),
+                )
+                if _shows_breaks(data)
+                else ""
+            )
         )
 
     resolution = data["resolution"]
