@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from backend.config import settings
+from i18n import t
 
 router = APIRouter(include_in_schema=False)
 
@@ -51,5 +52,5 @@ async def server_time(request: Request) -> HTMLResponse:  # noqa: ARG001
     return HTMLResponse(
         f'<div id="server-time"><strong>{now}</strong> '
         f'<button hx-get="/htmx/server-time" hx-target="#server-time" hx-swap="outerHTML">'
-        f"Refresh</button></div>"
+        f"{t('pages.server_time.refresh')}</button></div>"
     )

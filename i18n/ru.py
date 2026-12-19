@@ -1327,4 +1327,6 @@ MESSAGES: Mapping[str, Message] = {
     "bot.homework.delete_assignment_button": "Удалить задание",
     "bot.homework.confirm_delete_button": "Подтвердить удаление",
     "bot.homework.check_status_button": "Проверить статус",
+    # Web pages and HTMX fragments.
+    "pages.server_time.refresh": "Обновить",
 }
