@@ -4,6 +4,8 @@ from typing import Any
 
 from aiogram_dialog import DialogManager, ShowMode
 
+from i18n import t
+
 MAX_HOMEWORK_TEXT_PAGE_UNITS = 1300
 
 
@@ -22,15 +24,20 @@ def homework_text_page(
     label: str,
     max_units: int = MAX_HOMEWORK_TEXT_PAGE_UNITS,
 ) -> HomeworkTextPage:
-    source = text or "(no text)"
+    source = text or t("bot.homework.text_empty")
     if max_units < 2:
         raise ValueError("Text page size must fit a UTF-16 surrogate pair")
     pages = _split_utf16(source, max_units)
     index = min(max(page_index, 0), len(pages) - 1)
     heading = (
-        f"{label} (page {index + 1} of {len(pages)}):\n"
+        t(
+            "bot.homework.text_page_heading",
+            label=label,
+            page=index + 1,
+            total=len(pages),
+        )
         if len(pages) > 1
-        else f"{label}: "
+        else t("bot.homework.text_heading", label=label)
     )
     return HomeworkTextPage(
         heading=heading,

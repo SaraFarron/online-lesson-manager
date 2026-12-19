@@ -15,6 +15,7 @@ from aiogram_dialog.widgets.input import ManagedTextInput, MessageInput, TextInp
 from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t, template
 from telegram.api import (
     MAX_HOMEWORK_ATTACHMENT_BYTES,
     MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES,
@@ -146,29 +147,38 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
     picker_label = page_label(
         skip // STUDENT_PAGE_SIZE + 1,
         page_count(total, STUDENT_PAGE_SIZE),
-        f"({total} students)",
+        plural("bot.homework.students_count", total, count=total),
     )
     attachments = data.get("attachments", [])
     attachment_lines = [
-        f"{escape(str(item['file_name']))} ({int(item['byte_size'])} bytes)"
+        t(
+            "bot.homework.file_size",
+            name=escape(str(item["file_name"])),
+            size=int(item["byte_size"]),
+        )
         for item in attachments
     ]
     attachment_choices = [
         {
             "id": str(item["id"]),
-            "label": f"Remove {escape(str(item['file_name']))}",
+            "label": t(
+                "bot.homework.attachment_remove",
+                name=escape(str(item["file_name"])),
+            ),
         }
         for item in attachments
     ]
     text = str(data.get("text") or "")
-    text_page = homework_text_page(text, int(data.get("text_page", 0)), label="Text")
+    text_page = homework_text_page(
+        text, int(data.get("text_page", 0)), label=t("bot.homework.text_label")
+    )
     pending_upload = data.get("pending_upload")
     active = bool(data.get("submitting") or data.get("uploading"))
     lesson_occurrence = data.get("lesson_occurrence")
     lesson_options = data.get("lesson_options", [])
     lesson_skip = int(data.get("lesson_skip", 0))
     lesson_option_page = lesson_options[lesson_skip : lesson_skip + LESSON_PAGE_SIZE]
-    lesson_label = "(not linked)"
+    lesson_label = t("bot.homework.lesson_not_linked")
     if isinstance(lesson_occurrence, dict):
         lesson_label = escape(str(lesson_occurrence["label"]))
     upload_status = ""
@@ -178,9 +188,11 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
             if isinstance(pending_upload, dict)
             else "file"
         )
-        upload_status = f"Uploading {escape(pending_file_name)} to private storage."
+        upload_status = t(
+            "bot.homework.teacher_uploading", file=escape(pending_file_name)
+        )
     elif data.get("upload_outcome_unknown"):
-        upload_status = "Upload result unknown; retry the same file to reconcile it."
+        upload_status = t("bot.homework.upload_unknown")
     errors = [
         str(value)
         for value in (data.get("error", ""), data.get("lesson_error", ""))
@@ -196,7 +208,9 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
         "text_heading": text_page.heading,
         "attachments": attachment_choices,
         "attachment_summary": (
-            "\n".join(attachment_lines) if attachment_lines else "(no files)"
+            "\n".join(attachment_lines)
+            if attachment_lines
+            else t("bot.homework.no_files")
         ),
         "feedback": feedback_block(
             error="\n".join(errors) or None,
@@ -225,7 +239,7 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
         "lesson_page": (
             ""
             if lesson_options or data.get("lesson_error")
-            else "No upcoming lessons for this student in this week."
+            else t("bot.homework.lesson_no_upcoming")
         ),
         "has_previous_lesson_page": lesson_skip > 0,
         "has_next_lesson_page": lesson_skip + LESSON_PAGE_SIZE < len(lesson_options),
@@ -233,9 +247,9 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
         "can_edit_lesson": not bool(data.get("outcome_unknown")) and not active,
         "lesson_picker_has_options": bool(lesson_options),
         "submit_label": (
-            "Retry publish (same operation)"
+            t("bot.homework.publish_retry")
             if data.get("outcome_unknown")
-            else "Publish assignment"
+            else t("bot.homework.publish_assignment")
         ),
     }
 
@@ -252,7 +266,7 @@ async def select_student(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Select a student from the current page."
+        manager.dialog_data["error"] = t("bot.homework.select_student_from_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
@@ -367,9 +381,10 @@ async def _load_lesson_options(
     reference_date = datetime.now(viewer_timezone).date()
     week_start = requested_date - timedelta(days=requested_date.weekday())
     week_end = week_start + timedelta(days=6)
-    fallback_week_label = (
-        f"{format_compact_schedule_date(week_start, reference_date=reference_date)} "
-        f"– {format_compact_schedule_date(week_end, reference_date=reference_date)}"
+    fallback_week_label = t(
+        "bot.homework.lesson_week_range",
+        start=format_compact_schedule_date(week_start, reference_date=reference_date),
+        end=format_compact_schedule_date(week_end, reference_date=reference_date),
     )
     try:
         client = backend(manager)
@@ -401,15 +416,25 @@ async def _load_lesson_options(
                 continue
             local_start = item.start.astimezone(viewer_timezone)
             kind = "EVENT" if item.source_kind == "event" else "RECURRENT_EVENT"
+            kind_label = t(
+                "bot.homework.lesson_kind_one_off"
+                if kind == "EVENT"
+                else "bot.homework.lesson_kind_recurrent"
+            )
             options.append(
                 {
                     "kind": kind,
                     "source_id": str(item.source_id),
                     "starts_at": item.start.isoformat(),
                     "label": escape(
-                        f"{format_compact_schedule_date(local_start.date(), reference_date=reference_date)} "
-                        f"{local_start.hour}:{local_start.minute:02d} "
-                        f"({kind.replace('_', ' ').lower()})"
+                        t(
+                            "bot.homework.lesson_option_label",
+                            date=format_compact_schedule_date(
+                                local_start.date(), reference_date=reference_date
+                            ),
+                            time=f"{local_start.hour}:{local_start.minute:02d}",
+                            kind=kind_label,
+                        )
                     ),
                 }
             )
@@ -420,9 +445,14 @@ async def _load_lesson_options(
         ],
         lesson_skip=0,
         lesson_week=requested_date.isoformat(),
-        lesson_week_label=(
-            f"{format_compact_schedule_date(schedule.days[0].date, reference_date=reference_date)} "
-            f"– {format_compact_schedule_date(schedule.days[-1].date, reference_date=reference_date)}"
+        lesson_week_label=t(
+            "bot.homework.lesson_week_range",
+            start=format_compact_schedule_date(
+                schedule.days[0].date, reference_date=reference_date
+            ),
+            end=format_compact_schedule_date(
+                schedule.days[-1].date, reference_date=reference_date
+            ),
         ),
         lesson_error="",
     )
@@ -470,9 +500,7 @@ async def select_lesson_occurrence(
         None,
     )
     if selected is None:
-        manager.dialog_data["lesson_error"] = (
-            "Select an occurrence from the current lesson list."
-        )
+        manager.dialog_data["lesson_error"] = t("bot.homework.select_occurrence")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
@@ -531,11 +559,9 @@ async def set_assignment_text(
 ) -> None:
     text = value.strip()
     if manager.dialog_data.get("outcome_unknown"):
-        manager.dialog_data["error"] = (
-            "Retry the pending publish with the same operation before editing it."
-        )
+        manager.dialog_data["error"] = t("bot.homework.publish_retry_first")
     elif not text:
-        manager.dialog_data["error"] = "Assignment text cannot be blank."
+        manager.dialog_data["error"] = t("bot.homework.assignment_text_blank")
     else:
         manager.dialog_data.update(
             text=text, text_page=0, error="", warning="", operation_key=None
@@ -559,15 +585,11 @@ async def receive_document(
     message: Message, _widget: MessageInput, manager: DialogManager
 ) -> None:
     if manager.dialog_data.get("outcome_unknown"):
-        manager.dialog_data["error"] = (
-            "Retry the pending publish with the same operation before editing it."
-        )
+        manager.dialog_data["error"] = t("bot.homework.publish_retry_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     if manager.dialog_data.get("pending_upload"):
-        manager.dialog_data["error"] = (
-            "Retry the pending upload before sending another file."
-        )
+        manager.dialog_data["error"] = t("bot.homework.retry_pending_upload_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     if message.from_user is None or message.document is None:
@@ -575,8 +597,10 @@ async def receive_document(
 
     attachments = manager.dialog_data.get("attachments", [])
     if len(attachments) >= MAX_HOMEWORK_ATTACHMENTS:
-        manager.dialog_data["error"] = (
-            f"An assignment can contain at most {MAX_HOMEWORK_ATTACHMENTS} files."
+        manager.dialog_data["error"] = plural(
+            "bot.homework.attachments_limit",
+            MAX_HOMEWORK_ATTACHMENTS,
+            count=MAX_HOMEWORK_ATTACHMENTS,
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
@@ -586,9 +610,7 @@ async def receive_document(
         advertised_size > MAX_HOMEWORK_ATTACHMENT_BYTES
         or total_size + advertised_size > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES
     ):
-        manager.dialog_data["error"] = (
-            "The file or assignment exceeds the 20 MiB per-file or 50 MiB total limit."
-        )
+        manager.dialog_data["error"] = t("bot.homework.attachment_limit_exceeded")
         await manager.show(show_mode=ShowMode.EDIT)
         return
 
@@ -632,7 +654,7 @@ async def _upload_pending(sender_id: int, chat_id: int, manager: DialogManager) 
                 pending_upload=None,
                 upload_outcome_unknown=False,
                 uploading=False,
-                error="Telegram could not provide a download path. Please send the file again.",
+                error=t("bot.homework.telegram_no_download_path"),
             )
             await manager.show(show_mode=ShowMode.EDIT)
             return
@@ -673,7 +695,7 @@ async def _upload_pending(sender_id: int, chat_id: int, manager: DialogManager) 
             pending_upload=None,
             uploading=False,
             upload_outcome_unknown=False,
-            error="Telegram could not retrieve this file. Please send it again.",
+            error=t("bot.homework.teacher_file_failed"),
             warning="",
         )
     else:
@@ -690,10 +712,7 @@ async def _upload_pending(sender_id: int, chat_id: int, manager: DialogManager) 
         )
         total_size = sum(int(item["byte_size"]) for item in attachments)
         if total_size > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES:
-            data["error"] = (
-                "The uploaded file puts this assignment over the 50 MiB total limit. "
-                "Remove a file before publishing."
-            )
+            data["error"] = t("bot.homework.assignment_total_exceeded")
     await manager.show(show_mode=ShowMode.EDIT)
 
 
@@ -710,7 +729,7 @@ async def remove_attachment(
     attachments = manager.dialog_data.get("attachments", [])
     selected = next((entry for entry in attachments if str(entry["id"]) == item), None)
     if selected is None:
-        manager.dialog_data["error"] = "That draft file is no longer available."
+        manager.dialog_data["error"] = t("bot.homework.draft_file_unavailable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -746,25 +765,21 @@ async def publish_assignment(
     if data.get("submitting"):
         return
     if data.get("pending_upload"):
-        data["error"] = "Finish or retry the pending file upload before publishing."
+        data["error"] = t("bot.homework.finish_pending_upload_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     if not data.get("outcome_unknown"):
         text = str(data.get("text") or "").strip() or None
         attachments = data.get("attachments", [])
         if text is None and not attachments:
-            data["error"] = (
-                "Add assignment text or at least one file before publishing."
-            )
+            data["error"] = t("bot.homework.assignment_needs_content")
             await manager.show(show_mode=ShowMode.EDIT)
             return
         if (
             sum(int(item["byte_size"]) for item in attachments)
             > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES
         ):
-            data["error"] = (
-                "Remove files until the assignment is within the 50 MiB limit."
-            )
+            data["error"] = t("bot.homework.assignment_remove_files")
             await manager.show(show_mode=ShowMode.EDIT)
             return
         attachment_ids = [UUID(item["id"]) for item in attachments]
@@ -786,21 +801,19 @@ async def publish_assignment(
                 lesson_occurrence=lesson_occurrence,
             )
         except (KeyError, TypeError, ValueError) as exc:
-            data["error"] = f"Review the assignment content: {exc}"
+            data["error"] = t("bot.homework.review_content_invalid", error=exc)
             await manager.show(show_mode=ShowMode.EDIT)
             return
     else:
         payload_data = data.get("publish_payload")
         if not isinstance(payload_data, dict):
-            data["error"] = (
-                "The pending publish cannot be reconciled. Cancel and retry."
-            )
+            data["error"] = t("bot.homework.pending_unreconcilable")
             await manager.show(show_mode=ShowMode.EDIT)
             return
         try:
             payload = HomeworkAssignmentPayload.model_validate(payload_data)
         except ValueError as exc:
-            data["error"] = f"The pending assignment is invalid: {exc}"
+            data["error"] = t("bot.homework.pending_invalid", error=exc)
             await manager.show(show_mode=ShowMode.EDIT)
             return
 
@@ -831,7 +844,7 @@ async def publish_assignment(
         data.update(submitting=False, error=str(exc), warning="", operation_key=None)
     else:
         await manager.done(
-            result={"homework_notice": "Homework assignment published."},
+            result={"homework_notice": t("bot.homework.assignment_published")},
             show_mode=ShowMode.EDIT,
         )
         return
@@ -872,13 +885,12 @@ async def cancel_assignment(
         data.update(
             attachments=retained,
             error=(
-                f"Draft cleanup failed: {'; '.join(failed)} Retry Cancel."
+                t("bot.homework.draft_cleanup_failed", errors="; ".join(failed))
                 if failed
                 else ""
             ),
             warning=(
-                f"Draft cleanup outcome is unknown: {'; '.join(unknown)} "
-                "Retry Cancel to reconcile retained files."
+                t("bot.homework.draft_cleanup_unknown", errors="; ".join(unknown))
                 if unknown
                 else ""
             ),
@@ -897,7 +909,11 @@ async def back_to_home(
 def build_homework_teacher_dialog() -> Dialog:
     return Dialog(
         Window(
-            Format("{feedback}Choose a student for the assignment.{picker_page}"),
+            Format(
+                template(
+                    "bot.homework.choose_student_window", "feedback", "picker_page"
+                )
+            ),
             Select(
                 Format("{item[0]}"),
                 id="student",
@@ -907,29 +923,33 @@ def build_homework_teacher_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("bot.homework.previous_button")),
                     id="previous_students",
                     on_click=previous_students,
                     when="has_previous_students",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("bot.homework.next_button")),
                     id="next_students",
                     on_click=next_students,
                     when="has_next_students",
                 ),
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_home),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_home),
             state=HomeworkScreens.students,
         ),
         Window(
             Format(
-                "{feedback}Assignment for {student_label}\n"
-                "Send a text message for the assignment text, or send documents "
-                "to add files. You can use either or both.\n"
-                "{text_heading}{text}\nFiles:\n{attachment_summary}\n"
-                "Lesson: {lesson_label}\n"
-                "{upload_status}"
+                template(
+                    "bot.homework.teacher_compose_window",
+                    "feedback",
+                    "student_label",
+                    "text_heading",
+                    "text",
+                    "attachment_summary",
+                    "lesson_label",
+                    "upload_status",
+                )
             ),
             TextInput("assignment_text", on_success=set_assignment_text),
             MessageInput(
@@ -939,13 +959,13 @@ def build_homework_teacher_dialog() -> Dialog:
             Column(
                 Row(
                     Button(
-                        Const("Previous text"),
+                        Const(t("bot.homework.previous_text")),
                         id="previous_text",
                         on_click=previous_text_page,
                         when="has_previous_text_page",
                     ),
                     Button(
-                        Const("Next text"),
+                        Const(t("bot.homework.next_text")),
                         id="next_text",
                         on_click=next_text_page,
                         when="has_next_text_page",
@@ -960,25 +980,29 @@ def build_homework_teacher_dialog() -> Dialog:
                     when="has_attachments",
                 ),
                 Button(
-                    Const("Clear text"),
+                    Const(t("bot.homework.clear_text")),
                     id="clear_text",
                     on_click=clear_assignment_text,
                     when="has_text and can_edit_lesson",
                 ),
                 Button(
-                    Const("Link or change lesson"),
+                    Const(t("bot.homework.link_lesson_button")),
                     id="link_lesson",
                     on_click=open_lesson_picker,
                     when="can_edit_lesson",
                 ),
                 Button(
-                    Const("Remove lesson link"),
+                    Const(t("bot.homework.unlink_lesson_button")),
                     id="unlink_lesson",
                     on_click=clear_lesson_occurrence,
                     when="has_lesson and can_edit_lesson",
                 ),
                 Button(
-                    Format("Retry upload: {pending_file_name}"),
+                    Format(
+                        template(
+                            "bot.homework.retry_upload_button", "pending_file_name"
+                        )
+                    ),
                     id="retry_upload",
                     on_click=retry_pending_upload,
                     when="upload_unknown",
@@ -992,7 +1016,7 @@ def build_homework_teacher_dialog() -> Dialog:
                     when="can_publish",
                 ),
                 Button(
-                    Const("Cancel"),
+                    Const(t("bot.common.cancel")),
                     id="cancel",
                     on_click=cancel_assignment,
                     when="can_cancel",
@@ -1002,9 +1026,14 @@ def build_homework_teacher_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}Select an upcoming lesson for {student_label}.\n"
-                "Week: {lesson_week_label}\n{lesson_page}\n"
-                "Timezone: {lesson_timezone}"
+                template(
+                    "bot.homework.lesson_picker_window",
+                    "feedback",
+                    "student_label",
+                    "lesson_week_label",
+                    "lesson_page",
+                    "lesson_timezone",
+                )
             ),
             Select(
                 Format("{item[label]}"),
@@ -1016,46 +1045,48 @@ def build_homework_teacher_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Earlier week"),
+                    Const(t("bot.homework.earlier_week_button")),
                     id="previous_lesson_week",
                     on_click=previous_lesson_week,
                 ),
                 Button(
-                    Const("Later week"),
+                    Const(t("bot.homework.later_week_button")),
                     id="next_lesson_week",
                     on_click=next_lesson_week,
                 ),
             ),
             Row(
                 Button(
-                    Const("Previous options"),
+                    Const(t("bot.homework.previous_options_button")),
                     id="previous_lesson_options",
                     on_click=previous_lesson_options,
                     when="has_previous_lesson_page",
                 ),
                 Button(
-                    Const("Next options"),
+                    Const(t("bot.homework.next_options_button")),
                     id="next_lesson_options",
                     on_click=next_lesson_options,
                     when="has_next_lesson_page",
                 ),
             ),
             Button(
-                Const("No lesson association"),
+                Const(t("bot.homework.no_lesson_button")),
                 id="clear_lesson",
                 on_click=clear_lesson_occurrence,
                 when="can_edit_lesson",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=return_from_lesson_picker,
             ),
             state=HomeworkScreens.lessons,
         ),
         Window(
-            Format("{feedback}Return home and retry when the backend is available."),
-            Button(Const("Back to home"), id="home", on_click=back_to_home),
+            Format(template("bot.homework.teacher_unavailable_window", "feedback")),
+            Button(
+                Const(t("bot.homework.back_home")), id="home", on_click=back_to_home
+            ),
             state=HomeworkScreens.unavailable,
         ),
         getter=homework_data,

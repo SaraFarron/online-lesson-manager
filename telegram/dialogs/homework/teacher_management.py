@@ -10,6 +10,7 @@ from aiogram_dialog import Dialog, DialogManager, ShowMode, StartMode, Window
 from aiogram_dialog.widgets.kbd import Button, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t, template
 from telegram.api import (
     BackendError,
     BackendUnavailable,
@@ -49,7 +50,7 @@ def _initial_homework_data(view: SessionView) -> dict[str, Any]:
         "student_total": 0,
         "student_skip": 0,
         "student_id": None,
-        "student_label": "All students",
+        "student_label": t("bot.homework.all_students"),
         "assignments": [],
         "assignment_total": 0,
         "assignment_skip": 0,
@@ -107,7 +108,7 @@ async def open_teacher_homework_for_student(
         raise ValueError("Homework details require a private chat")
     raw_profile = manager.dialog_data.get("profile")
     if not isinstance(raw_profile, dict):
-        manager.dialog_data["error"] = "Select a student profile first."
+        manager.dialog_data["error"] = t("bot.homework.select_profile_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     view = SessionView.model_validate(manager.dialog_data["view"])
@@ -118,7 +119,9 @@ async def open_teacher_homework_for_student(
     data = _initial_homework_data(view)
     data.update(
         student_id=str(student_id),
-        student_label=str(raw_profile.get("display_name") or "Student"),
+        student_label=str(
+            raw_profile.get("display_name") or t("bot.common.role_student")
+        ),
         profile_student_id=str(student_id),
         read_only=is_former,
     )
@@ -193,19 +196,44 @@ def _store_assignment_page(
     )
 
 
+def _status_label(status: str) -> str:
+    if status == "COMPLETE":
+        return t("bot.homework.status_complete")
+    return t("bot.homework.status_incomplete")
+
+
+def _filter_label(status: str | None) -> str:
+    if status == "INCOMPLETE":
+        return t("bot.homework.filter_incomplete")
+    if status == "COMPLETE":
+        return t("bot.homework.filter_complete")
+    return t("bot.homework.filter_all")
+
+
+def _completion_label(source: str) -> str:
+    if source == "STUDENT_SUBMISSION":
+        return t("bot.homework.completed_by_submission")
+    if source == "TEACHER":
+        return t("bot.homework.marked_complete_by_teacher")
+    return t("bot.homework.incomplete_label")
+
+
+def _version_label(version: int, *, is_current: bool) -> str:
+    if is_current:
+        return t("bot.homework.version_current_label", version=version)
+    return t("bot.homework.version_label", version=version)
+
+
 def _assignment_label(item: dict[str, Any]) -> str:
     student = item.get("student") or {}
-    student_name = str(student.get("full_name") or "Student")
+    student_name = str(student.get("full_name") or t("bot.common.role_student"))
     text = " ".join(str(item.get("text") or "").split())
     if not text:
-        text = "File assignment"
+        text = t("bot.homework.file_assignment")
     elif len(text) > 56:
         text = f"{text[:53]}…"
-    return (
-        f"{escape(student_name)} — {escape(text)} "
-        f"({escape(str(item['status']).lower())}, "
-        f"{int(item.get('material_count', 0))} file(s))"
-    )
+    files = plural("bot.homework.files_count", int(item.get("material_count", 0)))
+    return f"{escape(student_name)} — {escape(text)} ({_status_label(str(item['status']))}, {files})"
 
 
 async def teacher_homework_data(
@@ -233,12 +261,7 @@ async def teacher_homework_data(
         str(assignment.get("completion_source") or "") if assignment else ""
     )
     status = str(assignment.get("status", "")) if assignment else ""
-    if completion_source == "STUDENT_SUBMISSION":
-        completion_label = "Completed by student submission."
-    elif completion_source == "TEACHER":
-        completion_label = "Marked complete by teacher."
-    else:
-        completion_label = "Incomplete."
+    completion_label = _completion_label(completion_source)
 
     submissions = data.get("submissions", [])
     selected_submission = next(
@@ -252,9 +275,8 @@ async def teacher_homework_data(
     version_options = [
         {
             "id": str(item["id"]),
-            "label": (
-                f"Version {int(item['version'])}"
-                f"{' (current)' if item['is_current'] else ''}"
+            "label": _version_label(
+                int(item["version"]), is_current=bool(item["is_current"])
             ),
         }
         for item in submissions
@@ -264,9 +286,10 @@ async def teacher_homework_data(
         download_options.append(
             {
                 "id": str(material["id"]),
-                "label": (
-                    f"Assignment: {escape(str(material['file_name']))} "
-                    f"({int(material['byte_size'])} bytes)"
+                "label": t(
+                    "bot.homework.assignment_file",
+                    name=escape(str(material["file_name"])),
+                    size=int(material["byte_size"]),
                 ),
             }
         )
@@ -275,66 +298,74 @@ async def teacher_homework_data(
             download_options.append(
                 {
                     "id": str(material["id"]),
-                    "label": (
-                        f"Solution v{int(selected_submission['version'])}: "
-                        f"{escape(str(material['file_name']))} "
-                        f"({int(material['byte_size'])} bytes)"
+                    "label": t(
+                        "bot.homework.solution_file",
+                        version=int(selected_submission["version"]),
+                        name=escape(str(material["file_name"])),
+                        size=int(material["byte_size"]),
                     ),
                 }
             )
     assignment_text_page = homework_text_page(
         str(assignment.get("text") or "") if assignment else None,
         int(data.get("assignment_text_page", 0)),
-        label="Assignment text",
+        label=t("bot.homework.assignment_text_label"),
     )
     submission_text_page = homework_text_page(
         (
-            str(selected_submission.get("text") or "(file-only solution)")
+            str(selected_submission.get("text") or t("bot.homework.file_only_solution"))
             if selected_submission
-            else "(no submissions)"
+            else t("bot.homework.no_submissions")
         ),
         int(data.get("submission_text_page", 0)),
-        label="Submission text",
+        label=t("bot.homework.submission_text_label"),
     )
     return {
         "students": students,
         "student_page": page_label(
             student_skip // STUDENT_PAGE_SIZE + 1,
             page_count(student_total, STUDENT_PAGE_SIZE),
-            f"({student_total} students)",
+            plural("bot.homework.students_count", student_total),
         ),
         "has_previous_students": student_skip > 0,
         "has_next_students": student_skip + len(students) < student_total,
-        "student_label": escape(str(data.get("student_label") or "All students")),
+        "student_label": escape(
+            str(data.get("student_label") or t("bot.homework.all_students"))
+        ),
         "assignments": assignments,
         "assignment_page": page_line(
             assignment_skip // ASSIGNMENT_PAGE_SIZE + 1,
             page_count(assignment_total, ASSIGNMENT_PAGE_SIZE),
-            f"({assignment_total} assignments)",
+            plural("bot.homework.assignments_count", assignment_total),
         ),
         "has_previous_assignments": assignment_skip > 0,
         "has_next_assignments": assignment_skip + len(assignments) < assignment_total,
-        "status_filter": data.get("status_filter") or "ALL",
+        "status_filter": _filter_label(data.get("status_filter")),
         "assignment_text": assignment_text_page.content,
         "assignment_text_heading": assignment_text_page.heading,
         "has_previous_assignment_text_page": assignment_text_page.has_previous,
         "has_next_assignment_text_page": assignment_text_page.has_next,
         "detail_student_label": escape(
-            str((assignment.get("student") or {}).get("full_name") or "Student")
+            str(
+                (assignment.get("student") or {}).get("full_name")
+                or t("bot.common.role_student")
+            )
         )
         if assignment
         else "",
-        "assignment_status": status,
+        "assignment_status": _status_label(status) if assignment else "",
         "completion_label": completion_label,
         "submission_text": submission_text_page.content,
         "submission_text_heading": submission_text_page.heading,
         "has_previous_submission_text_page": submission_text_page.has_previous,
         "has_next_submission_text_page": submission_text_page.has_next,
         "submission_version": (
-            f"Version {selected_submission['version']}"
-            f"{' (current)' if selected_submission['is_current'] else ''}"
+            _version_label(
+                int(selected_submission["version"]),
+                is_current=bool(selected_submission["is_current"]),
+            )
             if selected_submission
-            else "(none)"
+            else t("bot.homework.none_value")
         ),
         "submission_total": int(data.get("submission_total", 0)),
         "versions": version_options,
@@ -348,7 +379,7 @@ async def teacher_homework_data(
         "has_downloads": bool(download_options),
         "read_only": bool(data.get("read_only")),
         "read_only_notice": (
-            "Former-student homework is read-only.\n" if data.get("read_only") else ""
+            t("bot.homework.read_only_error") + "\n" if data.get("read_only") else ""
         ),
         "is_profile_view": bool(data.get("profile_student_id")),
         "can_change_student": not bool(data.get("profile_student_id")),
@@ -374,10 +405,9 @@ async def teacher_homework_data(
         ),
         "notice": escape(str(data.get("notice", ""))),
         "delete_warning": (
-            "Delete this assignment and permanently remove its submissions "
-            "and private files?"
+            t("bot.homework.delete_warning")
             if assignment
-            else "This assignment is no longer available."
+            else t("bot.homework.assignment_unavailable")
         ),
     }
 
@@ -444,7 +474,7 @@ async def select_student(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Select a student from the current page."
+        manager.dialog_data["error"] = t("bot.homework.select_student_from_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _open_assignment_list(
@@ -466,7 +496,7 @@ async def select_all_students(
         callback.message.chat.id,
         manager,
         None,
-        "All students",
+        t("bot.homework.all_students"),
     )
 
 
@@ -589,7 +619,7 @@ async def select_assignment(
     if not any(
         str(entry["id"]) == item for entry in manager.dialog_data.get("assignments", [])
     ):
-        manager.dialog_data["error"] = "Select an assignment from the current page."
+        manager.dialog_data["error"] = t("bot.homework.select_from_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     loaded = await _load_detail(
@@ -605,8 +635,8 @@ async def select_assignment(
                 manager,
                 int(manager.dialog_data.get("assignment_skip", 0)),
             )
-            manager.dialog_data["notice"] = (
-                "This assignment is no longer available. The list was refreshed."
+            manager.dialog_data["notice"] = t(
+                "bot.homework.assignment_unavailable_refreshed"
             )
         await manager.switch_to(
             TeacherHomeworkScreens.assignments, show_mode=ShowMode.EDIT
@@ -689,7 +719,7 @@ async def select_submission_version(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "That submission version is not on this page."
+        manager.dialog_data["error"] = t("bot.homework.submission_not_on_page")
     else:
         manager.dialog_data.update(
             selected_submission_id=item, submission_text_page=0, error=""
@@ -754,7 +784,7 @@ async def download_material(
         available.extend(submission.get("materials", []))
     material = next((entry for entry in available if str(entry["id"]) == item), None)
     if material is None:
-        manager.dialog_data["error"] = "That file is no longer available."
+        manager.dialog_data["error"] = t("bot.homework.material_unavailable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -774,10 +804,11 @@ async def download_material(
     except (BackendError, BackendUnavailable) as exc:
         manager.dialog_data["error"] = str(exc)
     except TelegramAPIError as exc:
-        manager.dialog_data["error"] = f"Telegram could not send this file: {exc}"
+        manager.dialog_data["error"] = t("bot.homework.telegram_send_failed", error=exc)
     else:
         manager.dialog_data.update(
-            error="", notice=f"Sent {material['file_name']} as a separate document."
+            error="",
+            notice=t("bot.homework.material_sent", name=material["file_name"]),
         )
     await manager.show(show_mode=ShowMode.EDIT)
 
@@ -797,7 +828,7 @@ async def mark_complete(
     ):
         return
     if data.get("read_only"):
-        data["error"] = "Former-student homework is read-only."
+        data["error"] = t("bot.homework.read_only_error")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     assignment_id = UUID(assignment["id"])
@@ -821,12 +852,10 @@ async def mark_complete(
             ):
                 data.update(
                     warning="",
-                    notice="Teacher completion was confirmed after reloading.",
+                    notice=t("bot.homework.completion_confirmed_after_reload"),
                 )
             else:
-                data["warning"] = (
-                    "Completion was not confirmed. Review the current state before retrying."
-                )
+                data["warning"] = t("bot.homework.completion_not_confirmed")
         elif data.get("detail_missing"):
             await _load_assignment_page(
                 callback.from_user.id,
@@ -835,7 +864,7 @@ async def mark_complete(
                 int(data.get("assignment_skip", 0)),
             )
             data["warning"] = ""
-            data["notice"] = "This assignment is no longer available."
+            data["notice"] = t("bot.homework.assignment_unavailable")
             await manager.switch_to(
                 TeacherHomeworkScreens.assignments, show_mode=ShowMode.EDIT
             )
@@ -854,7 +883,7 @@ async def mark_complete(
                 manager,
                 int(data.get("assignment_skip", 0)),
             )
-            data["notice"] = "This assignment is no longer available."
+            data["notice"] = t("bot.homework.assignment_unavailable")
             await manager.switch_to(
                 TeacherHomeworkScreens.assignments, show_mode=ShowMode.EDIT
             )
@@ -867,11 +896,7 @@ async def mark_complete(
             completed_at=result.completed_at.isoformat(),
         )
         data["assignment"] = assignment
-        data["notice"] = (
-            "Marked complete by teacher."
-            if result.completion_source == "TEACHER"
-            else f"Current completion: {result.completion_source.lower()}."
-        )
+        data["notice"] = _completion_label(result.completion_source)
         loaded = await _load_detail(
             callback.from_user.id, callback.message.chat.id, manager, assignment_id
         )
@@ -882,16 +907,12 @@ async def mark_complete(
                 manager,
                 int(data.get("assignment_skip", 0)),
             )
-            data["notice"] = "This assignment is no longer available."
+            data["notice"] = t("bot.homework.assignment_unavailable")
             await manager.switch_to(
                 TeacherHomeworkScreens.assignments, show_mode=ShowMode.EDIT
             )
             return
-        data["notice"] = (
-            "Marked complete by teacher."
-            if result.completion_source == "TEACHER"
-            else f"Current completion: {result.completion_source.lower()}."
-        )
+        data["notice"] = _completion_label(result.completion_source)
     await manager.show(show_mode=ShowMode.EDIT)
 
 
@@ -899,7 +920,7 @@ async def begin_delete(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
     if manager.dialog_data.get("read_only"):
-        manager.dialog_data["error"] = "Former-student homework is read-only."
+        manager.dialog_data["error"] = t("bot.homework.read_only_error")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(error="", warning="", notice="", outcome_unknown=False)
@@ -981,21 +1002,21 @@ async def _check_delete_outcome(
             await _return_to_assignment_list(
                 callback,
                 manager,
-                notice="Deletion was confirmed after refreshing the assignment.",
+                notice=t("bot.homework.deletion_confirmed"),
             )
             return
         data.update(
             submitting=False,
             outcome_unknown=True,
             error="",
-            warning=f"{exc} Check the assignment status before retrying deletion.",
+            warning=t("bot.homework.check_status_before_retry", error=exc),
         )
     except BackendUnavailable as exc:
         data.update(
             submitting=False,
             outcome_unknown=True,
             error="",
-            warning=f"{exc} Check the assignment status before retrying deletion.",
+            warning=t("bot.homework.check_status_before_retry", error=exc),
         )
     else:
         data.update(
@@ -1004,10 +1025,7 @@ async def _check_delete_outcome(
             submitting=False,
             outcome_unknown=False,
             error="",
-            warning=(
-                "The assignment still exists. Review its current state before "
-                "confirming deletion again."
-            ),
+            warning=t("bot.homework.assignment_still_exists"),
         )
     await manager.show(show_mode=ShowMode.EDIT)
 
@@ -1043,7 +1061,7 @@ async def confirm_delete(
             await _return_to_assignment_list(
                 callback,
                 manager,
-                notice="This assignment was already unavailable; the list was refreshed.",
+                notice=t("bot.homework.assignment_already_unavailable"),
             )
             return
         data.update(submitting=False, error=str(exc))
@@ -1052,7 +1070,7 @@ async def confirm_delete(
     else:
         data.update(submitting=False, outcome_unknown=False)
         await _return_to_assignment_list(
-            callback, manager, notice="Assignment and its files were deleted."
+            callback, manager, notice=t("bot.homework.assignment_deleted_notice")
         )
         return
     await manager.show(show_mode=ShowMode.EDIT)
@@ -1105,9 +1123,12 @@ def build_homework_teacher_management_dialog() -> Dialog:
     return Dialog(
         Window(
             Format(
-                "{feedback}{read_only_notice}"
-                "Choose a student to manage homework, or view all students.\n"
-                "{student_page}"
+                template(
+                    "bot.homework.teacher_students_window",
+                    "feedback",
+                    "read_only_notice",
+                    "student_page",
+                )
             ),
             Select(
                 Format("{item[label]}"),
@@ -1117,32 +1138,42 @@ def build_homework_teacher_management_dialog() -> Dialog:
                 on_click=select_student,
             ),
             Button(
-                Const("All students"),
+                Const(t("bot.homework.all_students")),
                 id="all_students",
                 on_click=select_all_students,
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("bot.homework.previous_button")),
                     id="previous_students",
                     on_click=previous_students,
                     when="has_previous_students",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("bot.homework.next_button")),
                     id="next_students",
                     on_click=next_students,
                     when="has_next_students",
                 ),
             ),
-            Button(Const("Close"), id="close", on_click=close_management),
+            Button(
+                Const(t("bot.homework.close_button")),
+                id="close",
+                on_click=close_management,
+            ),
             state=TeacherHomeworkScreens.students,
         ),
         Window(
             Format(
-                "{feedback}{read_only_notice}"
-                "Homework for {student_label} — {status_filter}\n"
-                "{assignment_page}{notice}"
+                template(
+                    "bot.homework.teacher_assignments_window",
+                    "feedback",
+                    "read_only_notice",
+                    "student_label",
+                    "status_filter",
+                    "assignment_page",
+                    "notice",
+                )
             ),
             Select(
                 Format("{item[label]}"),
@@ -1152,21 +1183,31 @@ def build_homework_teacher_management_dialog() -> Dialog:
                 on_click=select_assignment,
             ),
             Row(
-                Button(Const("All"), id="all", on_click=filter_all),
                 Button(
-                    Const("Incomplete"), id="incomplete", on_click=filter_incomplete
+                    Const(t("bot.homework.filter_all")),
+                    id="all",
+                    on_click=filter_all,
                 ),
-                Button(Const("Complete"), id="complete", on_click=filter_complete),
+                Button(
+                    Const(t("bot.homework.filter_incomplete")),
+                    id="incomplete",
+                    on_click=filter_incomplete,
+                ),
+                Button(
+                    Const(t("bot.homework.filter_complete")),
+                    id="complete",
+                    on_click=filter_complete,
+                ),
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("bot.homework.previous_button")),
                     id="previous_assignments",
                     on_click=previous_assignments,
                     when="has_previous_assignments",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("bot.homework.next_button")),
                     id="next_assignments",
                     on_click=next_assignments,
                     when="has_next_assignments",
@@ -1174,38 +1215,51 @@ def build_homework_teacher_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Change student"),
+                    Const(t("bot.homework.change_student_button")),
                     id="change_student",
                     on_click=retry_management,
                     when="can_change_student",
                 ),
                 Button(
-                    Const("Back to profile"),
+                    Const(t("bot.homework.back_to_profile_button")),
                     id="back_to_profile",
                     on_click=close_management,
                     when="is_profile_view",
                 ),
             ),
-            Button(Const("Close"), id="close", on_click=close_management),
+            Button(
+                Const(t("bot.homework.close_button")),
+                id="close",
+                on_click=close_management,
+            ),
             state=TeacherHomeworkScreens.assignments,
         ),
         Window(
             Format(
-                "{feedback}{read_only_notice}{detail_student_label}\n"
-                "{assignment_text_heading}{assignment_text}\n"
-                "Status: {assignment_status}\n{completion_label}\n"
-                "Submission: {submission_version}\n"
-                "{submission_text_heading}{submission_text}\n{notice}"
+                template(
+                    "bot.homework.teacher_detail_window",
+                    "feedback",
+                    "read_only_notice",
+                    "detail_student_label",
+                    "assignment_text_heading",
+                    "assignment_text",
+                    "assignment_status",
+                    "completion_label",
+                    "submission_version",
+                    "submission_text_heading",
+                    "submission_text",
+                    "notice",
+                )
             ),
             Row(
                 Button(
-                    Const("Previous assignment text"),
+                    Const(t("bot.homework.previous_assignment_text")),
                     id="previous_assignment_text",
                     on_click=previous_assignment_text_page,
                     when="has_previous_assignment_text_page",
                 ),
                 Button(
-                    Const("Next assignment text"),
+                    Const(t("bot.homework.next_assignment_text")),
                     id="next_assignment_text",
                     on_click=next_assignment_text_page,
                     when="has_next_assignment_text_page",
@@ -1213,13 +1267,13 @@ def build_homework_teacher_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous submission text"),
+                    Const(t("bot.homework.previous_submission_text")),
                     id="previous_submission_text",
                     on_click=previous_submission_text_page,
                     when="has_previous_submission_text_page",
                 ),
                 Button(
-                    Const("Next submission text"),
+                    Const(t("bot.homework.next_submission_text")),
                     id="next_submission_text",
                     on_click=next_submission_text_page,
                     when="has_next_submission_text_page",
@@ -1235,13 +1289,13 @@ def build_homework_teacher_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Earlier versions"),
+                    Const(t("bot.homework.earlier_versions_button")),
                     id="previous_versions",
                     on_click=previous_submission_versions,
                     when="has_previous_versions",
                 ),
                 Button(
-                    Const("Later versions"),
+                    Const(t("bot.homework.later_versions_button")),
                     id="next_versions",
                     on_click=next_submission_versions,
                     when="has_next_versions",
@@ -1257,53 +1311,63 @@ def build_homework_teacher_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Mark complete"),
+                    Const(t("bot.homework.mark_complete_button")),
                     id="complete",
                     on_click=mark_complete,
                     when="can_complete",
                 ),
                 Button(
-                    Const("Delete assignment"),
+                    Const(t("bot.homework.delete_assignment_button")),
                     id="delete",
                     on_click=begin_delete,
                     when="can_delete",
                 ),
             ),
-            Button(Const("Back to list"), id="back", on_click=back_to_assignment_list),
+            Button(
+                Const(t("bot.homework.back_to_homework")),
+                id="back",
+                on_click=back_to_assignment_list,
+            ),
             state=TeacherHomeworkScreens.detail,
         ),
         Window(
             Format(
-                "{feedback}{assignment_text_heading}{assignment_text}\n{delete_warning}"
+                template(
+                    "bot.homework.teacher_delete_window",
+                    "feedback",
+                    "assignment_text_heading",
+                    "assignment_text",
+                    "delete_warning",
+                )
             ),
             Row(
                 Button(
-                    Const("Previous assignment text"),
+                    Const(t("bot.homework.previous_assignment_text")),
                     id="previous_assignment_text",
                     on_click=previous_assignment_text_page,
                     when="has_previous_assignment_text_page",
                 ),
                 Button(
-                    Const("Next assignment text"),
+                    Const(t("bot.homework.next_assignment_text")),
                     id="next_assignment_text",
                     on_click=next_assignment_text_page,
                     when="has_next_assignment_text_page",
                 ),
             ),
             Button(
-                Const("Confirm delete"),
+                Const(t("bot.homework.confirm_delete_button")),
                 id="confirm",
                 on_click=confirm_delete,
                 when="can_confirm_delete",
             ),
             Button(
-                Const("Check status"),
+                Const(t("bot.homework.check_status_button")),
                 id="check_status",
                 on_click=check_delete_status,
                 when="can_check_delete",
             ),
             Button(
-                Const("Cancel"),
+                Const(t("bot.common.cancel")),
                 id="cancel",
                 on_click=cancel_delete,
                 when="can_cancel_delete",
@@ -1311,9 +1375,17 @@ def build_homework_teacher_management_dialog() -> Dialog:
             state=TeacherHomeworkScreens.confirm_delete,
         ),
         Window(
-            Format("{feedback}Retry when the backend is available."),
-            Button(Const("Retry"), id="retry", on_click=retry_management),
-            Button(Const("Close"), id="close", on_click=close_management),
+            Format(template("bot.homework.management_unavailable_window", "feedback")),
+            Button(
+                Const(t("bot.homework.retry_button")),
+                id="retry",
+                on_click=retry_management,
+            ),
+            Button(
+                Const(t("bot.homework.close_button")),
+                id="close",
+                on_click=close_management,
+            ),
             state=TeacherHomeworkScreens.unavailable,
         ),
         getter=teacher_homework_data,

@@ -13,6 +13,7 @@ from aiogram_dialog.widgets.input import ManagedTextInput, MessageInput, TextInp
 from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 
+from i18n import plural, t, template
 from telegram.api import (
     MAX_HOMEWORK_ATTACHMENT_BYTES,
     MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES,
@@ -157,28 +158,29 @@ async def student_homework_data(
         str(assignment.get("completion_source") or "") if assignment else ""
     )
     if completion_source == "TEACHER":
-        completion_label = "Marked complete by your teacher; no further submissions."
+        completion_label = t("bot.homework.student_completed_by_teacher")
     elif completion_source == "STUDENT_SUBMISSION":
-        completion_label = (
-            "Completed by your submission. You may submit another version; "
-            "the assignment stays complete."
-        )
+        completion_label = t("bot.homework.student_completed_by_submission")
     else:
-        completion_label = (
-            "Incomplete. A successful submission completes this assignment."
-        )
+        completion_label = t("bot.homework.student_incomplete")
     materials = [
         {
             "id": str(item["id"]),
-            "label": f"Download {escape(str(item['file_name']))} "
-            f"({int(item['byte_size'])} bytes)",
+            "label": t(
+                "bot.homework.material_download",
+                name=escape(str(item["file_name"])),
+                size=int(item["byte_size"]),
+            ),
         }
         for item in data.get("materials", [])
     ]
     attachments = [
         {
             "id": str(item["id"]),
-            "label": f"Remove {escape(str(item['file_name']))}",
+            "label": t(
+                "bot.homework.attachment_remove",
+                name=escape(str(item["file_name"])),
+            ),
         }
         for item in data.get("attachments", [])
     ]
@@ -187,13 +189,13 @@ async def student_homework_data(
     assignment_text_page = homework_text_page(
         str(assignment.get("text") or "") if assignment else None,
         int(data.get("assignment_text_page", 0)),
-        label="Assignment text",
+        label=t("bot.homework.assignment_text_label"),
         max_units=800,
     )
     text_page = homework_text_page(
         str(data.get("text") or ""),
         int(data.get("text_page", 0)),
-        label="Text",
+        label=t("bot.homework.text_label"),
         max_units=800,
     )
     return {
@@ -201,11 +203,17 @@ async def student_homework_data(
         "page": page_line(
             skip // ASSIGNMENT_PAGE_SIZE + 1,
             page_count(total, ASSIGNMENT_PAGE_SIZE),
-            f"({total} assignments)",
+            plural("bot.homework.assignments_count", total, count=total),
         ),
         "has_previous": skip > 0,
         "has_next": skip + len(assignments) < total,
-        "status_filter": data.get("status_filter") or "ALL",
+        "status_filter": t(
+            "bot.homework.filter_incomplete"
+            if data.get("status_filter") == "INCOMPLETE"
+            else "bot.homework.filter_complete"
+            if data.get("status_filter") == "COMPLETE"
+            else "bot.homework.filter_all"
+        ),
         "feedback": feedback_block(
             error=str(data.get("error", "")) or None,
             warning=str(data.get("warning", "")) or None,
@@ -216,7 +224,13 @@ async def student_homework_data(
         "assignment_text_heading": assignment_text_page.heading,
         "has_previous_assignment_text_page": assignment_text_page.has_previous,
         "has_next_assignment_text_page": assignment_text_page.has_next,
-        "assignment_status": status,
+        "assignment_status": (
+            t("bot.homework.status_complete")
+            if status == "COMPLETE"
+            else t("bot.homework.status_incomplete")
+            if status == "INCOMPLETE"
+            else ""
+        ),
         "completion_label": completion_label,
         "materials": materials,
         "has_materials": bool(materials),
@@ -232,10 +246,14 @@ async def student_homework_data(
         "has_attachments": bool(attachments),
         "attachment_summary": (
             "\n".join(
-                f"{escape(str(item['file_name']))} ({int(item['byte_size'])} bytes)"
+                t(
+                    "bot.homework.file_size",
+                    name=escape(str(item["file_name"])),
+                    size=int(item["byte_size"]),
+                )
                 for item in data.get("attachments", [])
             )
-            or "(no files)"
+            or t("bot.homework.no_files")
         ),
         "can_review": bool(str(data.get("text") or "").strip() or attachments)
         and not pending_upload
@@ -250,26 +268,33 @@ async def student_homework_data(
         "can_edit": not bool(data.get("outcome_unknown")) and not busy,
         "has_text": bool(data.get("text")),
         "upload_status": (
-            f"Uploading {escape(str(pending_upload.get('file_name', 'file')))}."
+            t(
+                "bot.homework.upload_in_progress",
+                file=escape(
+                    str(pending_upload.get("file_name", t("bot.homework.file_default")))
+                ),
+            )
             if data.get("uploading") and isinstance(pending_upload, dict)
-            else "Upload result unknown; retry this same file to reconcile it."
+            else t("bot.homework.upload_unknown")
             if data.get("upload_outcome_unknown")
             else ""
         ),
         "pending_file_name": escape(
-            str(pending_upload.get("file_name", "file")) if pending_upload else "file"
+            str(pending_upload.get("file_name", t("bot.homework.file_default")))
+            if pending_upload
+            else t("bot.homework.file_default")
         ),
         "upload_unknown": bool(data.get("upload_outcome_unknown")),
         "outcome_unknown": bool(data.get("outcome_unknown")),
         "submit_label": (
-            "Retry Finish (same operation)"
+            t("bot.homework.submit_retry_finish")
             if data.get("outcome_unknown")
-            else "Finish submission"
+            else t("bot.homework.submit_finish")
         ),
         "retry_label": (
-            "Submit another version"
+            t("bot.homework.submit_another")
             if completion_source == "STUDENT_SUBMISSION"
-            else "Submit solution"
+            else t("bot.homework.submit_solution")
         ),
     }
 
@@ -277,11 +302,21 @@ async def student_homework_data(
 def _assignment_label(item: dict[str, Any]) -> str:
     text = " ".join(str(item.get("text") or "").split())
     if not text:
-        text = "File assignment"
+        text = t("bot.homework.file_assignment")
     elif len(text) > 72:
         text = f"{text[:69]}…"
     count = int(item.get("material_count", 0))
-    return f"{escape(text)} — {escape(str(item['status']).lower())}, {count} file(s)"
+    status = t(
+        "bot.homework.status_complete"
+        if item["status"] == "COMPLETE"
+        else "bot.homework.status_incomplete"
+    )
+    return t(
+        "bot.homework.assignment_summary",
+        text=escape(text),
+        status=status,
+        files=plural("bot.homework.files_count", count, count=count),
+    )
 
 
 async def _load_assignments(
@@ -370,7 +405,7 @@ async def select_assignment(
     if not any(
         str(entry["id"]) == item for entry in manager.dialog_data["assignments"]
     ):
-        manager.dialog_data["error"] = "Select an assignment from the current page."
+        manager.dialog_data["error"] = t("bot.homework.select_from_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _load_assignment_detail(
@@ -411,7 +446,7 @@ async def _load_assignment_detail(
                 data.update(
                     assignment=None,
                     materials=[],
-                    error="This homework is deleted or no longer available.",
+                    error=t("bot.homework.assignment_deleted"),
                     notice="",
                 )
         else:
@@ -462,7 +497,7 @@ async def download_material(
         None,
     )
     if material is None:
-        manager.dialog_data["error"] = "That material is no longer available."
+        manager.dialog_data["error"] = t("bot.homework.material_unavailable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     client = backend(manager)
@@ -483,10 +518,13 @@ async def download_material(
     except (BackendError, BackendUnavailable, HomeworkAttachmentTooLarge) as exc:
         manager.dialog_data["error"] = str(exc)
     except TelegramAPIError as exc:
-        manager.dialog_data["error"] = f"Telegram could not send this material: {exc}"
+        manager.dialog_data["error"] = t(
+            "bot.homework.telegram_send_failed", error=str(exc)
+        )
     else:
         manager.dialog_data.update(
-            error="", notice=f"Sent {material['file_name']} as a separate document."
+            error="",
+            notice=t("bot.homework.material_sent", name=str(material["file_name"])),
         )
     await manager.show(show_mode=ShowMode.EDIT)
 
@@ -529,7 +567,7 @@ async def set_solution_text(
         return
     text = value.strip()
     if not text:
-        manager.dialog_data["error"] = "Solution text cannot be blank."
+        manager.dialog_data["error"] = t("bot.homework.solution_text_blank")
     else:
         manager.dialog_data.update(
             text=text,
@@ -559,17 +597,17 @@ async def receive_solution_document(
     if manager.dialog_data.get("outcome_unknown"):
         return
     if manager.dialog_data.get("pending_upload"):
-        manager.dialog_data["error"] = (
-            "Retry the pending upload before sending another file."
-        )
+        manager.dialog_data["error"] = t("bot.homework.retry_pending_upload_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     if message.from_user is None or message.document is None:
         raise ValueError("Solution upload requires a Telegram document")
     attachments = manager.dialog_data.get("attachments", [])
     if len(attachments) >= MAX_HOMEWORK_ATTACHMENTS:
-        manager.dialog_data["error"] = (
-            f"A solution can contain at most {MAX_HOMEWORK_ATTACHMENTS} files."
+        manager.dialog_data["error"] = plural(
+            "bot.homework.attachments_limit",
+            MAX_HOMEWORK_ATTACHMENTS,
+            count=MAX_HOMEWORK_ATTACHMENTS,
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
@@ -579,9 +617,7 @@ async def receive_solution_document(
         advertised_size > MAX_HOMEWORK_ATTACHMENT_BYTES
         or total_size + advertised_size > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES
     ):
-        manager.dialog_data["error"] = (
-            "The file or solution exceeds the 20 MiB per-file or 50 MiB total limit."
-        )
+        manager.dialog_data["error"] = t("bot.homework.attachment_limit_exceeded")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
@@ -627,7 +663,7 @@ async def _upload_pending_solution(
                 pending_upload=None,
                 uploading=False,
                 upload_outcome_unknown=False,
-                error="Telegram could not provide a download path. Send the file again.",
+                error=t("bot.homework.telegram_no_download_path"),
             )
             await manager.show(show_mode=ShowMode.EDIT)
             return
@@ -668,7 +704,7 @@ async def _upload_pending_solution(
             pending_upload=None,
             uploading=False,
             upload_outcome_unknown=False,
-            error=f"Telegram could not retrieve this file: {exc}",
+            error=t("bot.homework.telegram_file_failed", error=str(exc)),
             warning="",
         )
     else:
@@ -685,10 +721,7 @@ async def _upload_pending_solution(
         )
         total_size = sum(int(item["byte_size"]) for item in attachments)
         if total_size > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES:
-            data["error"] = (
-                "This puts the solution over the 50 MiB total limit. "
-                "Remove a file before finishing."
-            )
+            data["error"] = t("bot.homework.total_limit_exceeded")
     await manager.show(show_mode=ShowMode.EDIT)
 
 
@@ -705,7 +738,7 @@ async def remove_solution_attachment(
     attachments = manager.dialog_data.get("attachments", [])
     selected = next((entry for entry in attachments if str(entry["id"]) == item), None)
     if selected is None:
-        manager.dialog_data["error"] = "That draft file is no longer available."
+        manager.dialog_data["error"] = t("bot.homework.draft_file_unavailable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     try:
@@ -739,12 +772,12 @@ async def review_submission(
     if data.get("outcome_unknown") or data.get("pending_upload"):
         return
     if not str(data.get("text") or "").strip() and not data.get("attachments"):
-        data["error"] = "Add solution text or at least one file before reviewing."
+        data["error"] = t("bot.homework.review_needs_content")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     total_size = sum(int(item["byte_size"]) for item in data.get("attachments", []))
     if total_size > MAX_HOMEWORK_ATTACHMENT_TOTAL_BYTES:
-        data["error"] = "Remove files until the solution is within the 50 MiB limit."
+        data["error"] = t("bot.homework.review_remove_files")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     data["error"] = ""
@@ -768,24 +801,24 @@ async def finish_submission(
     if data.get("submitting"):
         return
     if data.get("pending_upload"):
-        data["error"] = "Finish or retry the pending file upload before submitting."
+        data["error"] = t("bot.homework.finish_pending_upload_first")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     assignment = data.get("assignment")
     if not isinstance(assignment, dict):
-        data["error"] = "This assignment is no longer available."
+        data["error"] = t("bot.homework.assignment_unavailable")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     if data.get("outcome_unknown"):
         payload_data = data.get("publish_payload")
         if not isinstance(payload_data, dict):
-            data["error"] = "The pending submission cannot be reconciled."
+            data["error"] = t("bot.homework.pending_unreconcilable")
             await manager.show(show_mode=ShowMode.EDIT)
             return
         try:
             payload = HomeworkSubmissionPayload.model_validate(payload_data)
         except ValueError as exc:
-            data["error"] = f"The pending submission is invalid: {exc}"
+            data["error"] = t("bot.homework.pending_invalid", error=str(exc))
             await manager.show(show_mode=ShowMode.EDIT)
             return
     else:
@@ -798,7 +831,7 @@ async def finish_submission(
                 operation_key=UUID(data.get("operation_key") or str(uuid4())),
             )
         except (TypeError, ValueError) as exc:
-            data["error"] = f"Review the solution content: {exc}"
+            data["error"] = t("bot.homework.review_content_invalid", error=str(exc))
             await manager.show(show_mode=ShowMode.EDIT)
             return
     data.update(
@@ -831,10 +864,12 @@ async def finish_submission(
         assignment["status"] = result.assignment_status
         assignment["completion_source"] = result.completion_source
         notice = (
-            f"Solution saved as version {result.version}. "
-            "This submission completed the assignment."
+            t(
+                "bot.homework.solution_saved_completed",
+                version=result.version,
+            )
             if result.completion_source == "STUDENT_SUBMISSION"
-            else f"Solution saved as version {result.version}."
+            else t("bot.homework.solution_saved", version=result.version)
         )
         data.update(
             assignment=assignment,
@@ -890,13 +925,12 @@ async def cancel_submission(
         data.update(
             attachments=retained,
             error=(
-                f"Draft cleanup failed: {'; '.join(failed)} Retry Cancel."
+                t("bot.homework.draft_cleanup_failed", errors="; ".join(failed))
                 if failed
                 else ""
             ),
             warning=(
-                f"Draft cleanup outcome is unknown: {'; '.join(unknown)} "
-                "Retry Cancel to reconcile retained files."
+                t("bot.homework.draft_cleanup_unknown", errors="; ".join(unknown))
                 if unknown
                 else ""
             ),
@@ -949,8 +983,13 @@ def build_homework_student_dialog() -> Dialog:
     return Dialog(
         Window(
             Format(
-                "{feedback}Your homework — {status_filter}\n{page}"
-                "Choose an assignment to open it.\n{notice}"
+                template(
+                    "bot.homework.assignments_window",
+                    "feedback",
+                    "status_filter",
+                    "page",
+                    "notice",
+                )
             ),
             Select(
                 Format("{item[label]}"),
@@ -960,34 +999,54 @@ def build_homework_student_dialog() -> Dialog:
                 on_click=select_assignment,
             ),
             Row(
-                Button(Const("All"), id="all", on_click=filter_all),
                 Button(
-                    Const("Incomplete"), id="incomplete", on_click=filter_incomplete
+                    Const(t("bot.homework.filter_all")),
+                    id="all",
+                    on_click=filter_all,
                 ),
-                Button(Const("Complete"), id="complete", on_click=filter_complete),
+                Button(
+                    Const(t("bot.homework.filter_incomplete")),
+                    id="incomplete",
+                    on_click=filter_incomplete,
+                ),
+                Button(
+                    Const(t("bot.homework.filter_complete")),
+                    id="complete",
+                    on_click=filter_complete,
+                ),
             ),
             Row(
                 Button(
-                    Const("Previous"),
+                    Const(t("bot.homework.previous_button")),
                     id="previous",
                     on_click=previous_assignments,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next"),
+                    Const(t("bot.homework.next_button")),
                     id="next",
                     on_click=next_assignments,
                     when="has_next",
                 ),
             ),
-            Button(Const("Close"), id="close", on_click=close_homework),
+            Button(
+                Const(t("bot.homework.close_button")),
+                id="close",
+                on_click=close_homework,
+            ),
             state=StudentHomeworkScreens.assignments,
         ),
         Window(
             Format(
-                "{feedback}{assignment_text_heading}{assignment_text}\n"
-                "Status: {assignment_status}\n{completion_label}\nMaterials:\n"
-                "{notice}"
+                template(
+                    "bot.homework.detail_window",
+                    "feedback",
+                    "assignment_text_heading",
+                    "assignment_text",
+                    "assignment_status",
+                    "completion_label",
+                    "notice",
+                )
             ),
             Select(
                 Format("{item[label]}"),
@@ -999,13 +1058,13 @@ def build_homework_student_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous assignment text"),
+                    Const(t("bot.homework.previous_assignment_text")),
                     id="previous_assignment_text",
                     on_click=previous_assignment_text_page,
                     when="has_previous_assignment_text_page",
                 ),
                 Button(
-                    Const("Next assignment text"),
+                    Const(t("bot.homework.next_assignment_text")),
                     id="next_assignment_text",
                     on_click=next_assignment_text_page,
                     when="has_next_assignment_text_page",
@@ -1018,7 +1077,7 @@ def build_homework_student_dialog() -> Dialog:
                 when="can_submit",
             ),
             Button(
-                Const("Back to homework"),
+                Const(t("bot.homework.back_to_homework")),
                 id="back",
                 on_click=back_to_assignments,
             ),
@@ -1026,10 +1085,14 @@ def build_homework_student_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}Solution for this assignment\n"
-                "Send text and/or documents. Files are staged privately until Finish.\n"
-                "{text_heading}{text}\nFiles:\n{attachment_summary}\n"
-                "{upload_status}"
+                template(
+                    "bot.homework.compose_window",
+                    "feedback",
+                    "text_heading",
+                    "text",
+                    "attachment_summary",
+                    "upload_status",
+                )
             ),
             TextInput("solution_text", on_success=set_solution_text),
             MessageInput(
@@ -1039,13 +1102,13 @@ def build_homework_student_dialog() -> Dialog:
             Column(
                 Row(
                     Button(
-                        Const("Previous text"),
+                        Const(t("bot.homework.previous_text")),
                         id="previous_text",
                         on_click=previous_text_page,
                         when="has_previous_text_page",
                     ),
                     Button(
-                        Const("Next text"),
+                        Const(t("bot.homework.next_text")),
                         id="next_text",
                         on_click=next_text_page,
                         when="has_next_text_page",
@@ -1060,13 +1123,17 @@ def build_homework_student_dialog() -> Dialog:
                     when="has_attachments",
                 ),
                 Button(
-                    Const("Clear text"),
+                    Const(t("bot.homework.clear_text")),
                     id="clear_text",
                     on_click=clear_solution_text,
                     when="has_text and can_edit",
                 ),
                 Button(
-                    Format("Retry upload: {pending_file_name}"),
+                    Format(
+                        template(
+                            "bot.homework.retry_upload_button", "pending_file_name"
+                        )
+                    ),
                     id="retry_upload",
                     on_click=retry_solution_upload,
                     when="upload_unknown",
@@ -1074,13 +1141,13 @@ def build_homework_student_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Review"),
+                    Const(t("bot.homework.review_button")),
                     id="review",
                     on_click=review_submission,
                     when="can_review",
                 ),
                 Button(
-                    Const("Cancel"),
+                    Const(t("bot.common.cancel")),
                     id="cancel",
                     on_click=cancel_submission,
                     when="can_cancel",
@@ -1090,19 +1157,25 @@ def build_homework_student_dialog() -> Dialog:
         ),
         Window(
             Format(
-                "{feedback}Review solution for this assignment\n"
-                "{assignment_text_heading}{assignment_text}\n"
-                "{text_heading}{text}\nFiles:\n{attachment_summary}"
+                template(
+                    "bot.homework.review_window",
+                    "feedback",
+                    "assignment_text_heading",
+                    "assignment_text",
+                    "text_heading",
+                    "text",
+                    "attachment_summary",
+                )
             ),
             Row(
                 Button(
-                    Const("Previous assignment text"),
+                    Const(t("bot.homework.previous_assignment_text")),
                     id="previous_assignment_text",
                     on_click=previous_assignment_text_page,
                     when="has_previous_assignment_text_page",
                 ),
                 Button(
-                    Const("Next assignment text"),
+                    Const(t("bot.homework.next_assignment_text")),
                     id="next_assignment_text",
                     on_click=next_assignment_text_page,
                     when="has_next_assignment_text_page",
@@ -1110,13 +1183,13 @@ def build_homework_student_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("Previous text"),
+                    Const(t("bot.homework.previous_text")),
                     id="previous_text",
                     on_click=previous_text_page,
                     when="has_previous_text_page",
                 ),
                 Button(
-                    Const("Next text"),
+                    Const(t("bot.homework.next_text")),
                     id="next_text",
                     on_click=next_text_page,
                     when="has_next_text_page",
@@ -1129,13 +1202,13 @@ def build_homework_student_dialog() -> Dialog:
                 when="can_finish",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=return_to_compose,
                 when="can_edit",
             ),
             Button(
-                Const("Cancel"),
+                Const(t("bot.common.cancel")),
                 id="cancel",
                 on_click=cancel_submission,
                 when="can_cancel",
@@ -1143,13 +1216,17 @@ def build_homework_student_dialog() -> Dialog:
             state=StudentHomeworkScreens.review,
         ),
         Window(
-            Format("{feedback}Return to the homework list and retry."),
+            Format(template("bot.homework.retry_list_window", "feedback")),
             Button(
-                Const("Retry"),
+                Const(t("bot.homework.retry_button")),
                 id="retry",
                 on_click=retry_homework_list,
             ),
-            Button(Const("Close"), id="close", on_click=close_homework),
+            Button(
+                Const(t("bot.homework.close_button")),
+                id="close",
+                on_click=close_homework,
+            ),
             state=StudentHomeworkScreens.unavailable,
         ),
         getter=student_homework_data,
