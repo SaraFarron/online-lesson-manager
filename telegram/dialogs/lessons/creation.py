@@ -12,6 +12,7 @@ from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
 
+from i18n import plural, t, template
 from telegram.api import (
     BackendError,
     BackendOutcomeUnknown,
@@ -124,7 +125,7 @@ async def open_lesson_creation(
                 duration_minutes=view.teacher.lesson_length,
                 between_lessons_break=view.teacher.between_lessons_break,
                 subject_id=str(view.account.id),
-                subject_label="Personal lesson",
+                subject_label=t("bot.lessons.personal_subject"),
             )
             state = LessonScreens.kind
         else:
@@ -135,7 +136,7 @@ async def open_lesson_creation(
                 raise BackendUnavailable()
             data.update(
                 subject_id=str(view.account.id),
-                subject_label="My lesson",
+                subject_label=t("bot.lessons.my_subject"),
                 teacher_id=str(context.teacher_id),
                 teacher_timezone=context.timezone,
                 default_duration=context.lesson_length,
@@ -187,21 +188,31 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
                 reference_date=reference_date,
                 weekday=True,
             )
-            review = f"New lesson at {interval}\nTimezone: {data['viewer_timezone']}"
+            review = t(
+                "bot.lessons.review_new_lesson",
+                interval=interval,
+                timezone=data["viewer_timezone"],
+            )
         except KeyError, TypeError, ValueError:
-            review = "The lesson interval is invalid. Edit the duration or start time."
+            review = t("bot.lessons.review_invalid_interval")
         except OverflowError:
-            review = "The lesson interval is invalid. Edit the duration or start time."
+            review = t("bot.lessons.review_invalid_interval")
 
     if data.get("kind") == "weekly":
         teacher_timezone_note = (
-            f"; weekly starts use {data['teacher_timezone']}"
+            t(
+                "bot.lessons.teacher_timezone_note",
+                timezone=data["teacher_timezone"],
+            )
             if data["teacher_timezone"] != data["viewer_timezone"]
             else ""
         )
         cutoff_data = data.get("interval_end")
         if cutoff_data is None:
-            review += f"\nWeekly recurrence with No end{teacher_timezone_note}."
+            review += t(
+                "bot.lessons.review_weekly_no_end",
+                teacher_timezone_note=teacher_timezone_note,
+            )
         else:
             inclusive_end_date = date.fromisoformat(
                 data.get("cutoff_date")
@@ -212,37 +223,37 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
                     - timedelta(days=1)
                 ).isoformat()
             )
-            review += (
-                f"\nWeekly through "
-                f"{format_human_date(inclusive_end_date, reference_date=reference_date, weekday=True)} "
-                f"inclusive{teacher_timezone_note}."
+            review += t(
+                "bot.lessons.review_weekly_through",
+                date=format_human_date(
+                    inclusive_end_date, reference_date=reference_date, weekday=True
+                ),
+                teacher_timezone_note=teacher_timezone_note,
             )
     if data.get("custom_duration"):
-        review += (
-            "\nCustom duration applies only to this lesson or series; it does not "
-            "change the teacher's default duration or between-lesson break."
-        )
+        review += t("bot.lessons.review_custom_duration")
     if resolution_data is not None and data.get("is_teacher"):
         try:
             break_minutes = int(data["between_lessons_break"])
             if break_minutes == 0:
-                frequency = (
-                    "each lesson" if data.get("kind") == "weekly" else "this lesson"
+                review += (
+                    t("bot.lessons.review_no_break_each")
+                    if data.get("kind") == "weekly"
+                    else t("bot.lessons.review_no_break_this")
                 )
-                review += f"\nNo automatic break is reserved after {frequency}."
             else:
                 if data.get("kind") == "weekly":
-                    review += (
-                        f"\nAutobreak after each lesson: "
-                        f"{format_duration(break_minutes)}."
+                    review += t(
+                        "bot.lessons.review_autobreak_each",
+                        duration=format_duration(break_minutes),
                     )
                 else:
-                    review += (
-                        f"\nAutobreak after new lesson: "
-                        f"{format_duration(break_minutes)}."
+                    review += t(
+                        "bot.lessons.review_autobreak_new",
+                        duration=format_duration(break_minutes),
                     )
         except KeyError, TypeError, ValueError, OverflowError:
-            review += "\nThe automatic break interval could not be displayed."
+            review += t("bot.lessons.review_break_unavailable")
 
     items = data.get("picker_items", [])
     total = int(data.get("picker_total", 0))
@@ -250,7 +261,7 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     picker_label = page_label(
         skip // STUDENT_PAGE_SIZE + 1,
         page_count(total, STUDENT_PAGE_SIZE),
-        f"({total} students)",
+        plural("bot.lessons.students_total", total, total=total),
     )
     students = [(escape(item["display_label"]), str(item["id"])) for item in items]
 
@@ -260,14 +271,23 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         data.get("duration_minutes") or data.get("default_duration", 0)
     )
     duration_summary = (
-        f"Selected duration: {format_duration(duration_minutes)}."
+        t(
+            "bot.lessons.duration_selected",
+            duration=format_duration(duration_minutes),
+        )
         if data.get("custom_duration")
-        else f"Uses the default duration: {format_duration(duration_minutes)}."
+        else t(
+            "bot.lessons.duration_default",
+            duration=format_duration(duration_minutes),
+        )
     )
     if data.get("is_teacher") and data.get("subject_id") == data.get("account_id"):
-        kind_assignee_text = "A personal lesson is assigned to you by default."
+        kind_assignee_text = t("bot.lessons.assigned_to_you_personal")
     else:
-        kind_assignee_text = f"Assigned to {data.get('subject_label') or 'you'}."
+        kind_assignee_text = t(
+            "bot.lessons.assigned_to",
+            subject=data.get("subject_label") or t("bot.lessons.you"),
+        )
     slot_date = (
         format_human_date(
             date.fromisoformat(start_date), reference_date=reference_date, weekday=True
@@ -276,11 +296,11 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         else ""
     )
     if data.get("slots_failed"):
-        slot_prompt = "Choose retry or enter the time manually."
+        slot_prompt = t("bot.lessons.slot_retry_prompt")
     elif data.get("slot_options"):
-        slot_prompt = f"Date: {slot_date}\nChoose the lesson start time."
+        slot_prompt = t("bot.lessons.slot_choose_prompt", date=slot_date)
     elif start_date:
-        slot_prompt = f"No free times on {slot_date}. Choose another date."
+        slot_prompt = t("bot.lessons.slot_no_free", date=slot_date)
     else:
         slot_prompt = ""
     return {
@@ -292,7 +312,7 @@ async def lesson_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         ),
         "students": students,
         "picker_page": f"\n{picker_label}" if picker_label else "",
-        "personal_label": "personal lesson",
+        "personal_label": t("bot.lessons.personal_label"),
         "default_duration": format_duration(int(data.get("default_duration") or 0)),
         "duration_summary": duration_summary,
         "kind_assignee_text": kind_assignee_text,
@@ -377,7 +397,7 @@ async def select_student(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Select a student from the current page."
+        manager.dialog_data["error"] = t("bot.lessons.select_student_current_page")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
@@ -395,7 +415,7 @@ async def choose_personal_lesson(
         raise ValueError("Only teachers can change the lesson assignee.")
     manager.dialog_data.update(
         subject_id=manager.dialog_data["account_id"],
-        subject_label="Personal lesson",
+        subject_label=t("bot.lessons.personal_subject"),
         error="",
     )
     await _return_from_subject_picker(manager)
@@ -616,7 +636,7 @@ async def select_slot(
         raise ValueError("Lesson creation requires a private chat")
     slot = find_slot(manager.dialog_data, item)
     if slot is None:
-        manager.dialog_data["error"] = "Choose a time from the current list."
+        manager.dialog_data["error"] = t("bot.lessons.choose_time_current_list")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _apply_start_time(
@@ -723,10 +743,7 @@ async def _apply_start_time(
             _begin_cutoff_edit(manager)
             manager.dialog_data.update(
                 cutoff_invalid=True,
-                error=(
-                    "The selected series end does not include the new first lesson. "
-                    "Choose a later end date or change the start."
-                ),
+                error=t("bot.lessons.cutoff_excludes_new_first_lesson"),
             )
             if message is not None:
                 await delete_accepted_input_message(message, manager, "time")
@@ -749,7 +766,7 @@ async def cutoff_date_input(
     try:
         parsed = _parse_local_date(manager, value)
         if parsed.value < date.fromisoformat(manager.dialog_data["start_date"]):
-            raise ValueError("The series end date cannot be before its first lesson.")
+            raise ValueError(t("bot.lessons.series_end_before_first_lesson"))
     except ValueError as exc:
         manager.dialog_data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -793,7 +810,7 @@ async def _resolve_cutoff_date(
         cutoff = resolution.end.utc
         start_utc = _resolution(manager.dialog_data["resolution"]).start.utc
         if cutoff <= start_utc:
-            raise ValueError("The series end date must include the first lesson.")
+            raise ValueError(t("bot.lessons.series_end_must_include_first_lesson"))
     except (OverflowError, ValueError) as exc:
         manager.dialog_data["error"] = str(exc)
         await manager.show(show_mode=ShowMode.EDIT)
@@ -945,9 +962,7 @@ async def cancel_cutoff_edit(
     was_invalid = manager.dialog_data.get("cutoff_invalid", False)
     _restore_cutoff_edit(manager)
     manager.dialog_data["error"] = (
-        "The chosen series end still does not include the new first lesson."
-        if was_invalid
-        else ""
+        t("bot.lessons.cutoff_excludes_first_lesson") if was_invalid else ""
     )
     await manager.switch_to(LessonScreens.review, show_mode=ShowMode.EDIT)
 
@@ -1062,7 +1077,7 @@ async def submit_lesson(
     except (ValidationError, ValueError, OverflowError) as exc:
         data.update(
             submitting=False,
-            error=f"Review could not be submitted: {exc}",
+            error=t("bot.lessons.review_could_not_submit", exc=exc),
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
@@ -1111,9 +1126,9 @@ def _lesson_end(start: datetime, duration_minutes: int) -> datetime:
     try:
         end = start + timedelta(minutes=duration_minutes)
     except OverflowError as exc:
-        raise ValueError("Lesson duration is outside the supported range.") from exc
+        raise ValueError(t("bot.lessons.duration_outside_range")) from exc
     if end <= start:
-        raise ValueError("Lesson duration must be positive.")
+        raise ValueError(t("bot.lessons.duration_must_be_positive"))
     return end
 
 
@@ -1121,8 +1136,13 @@ def build_lesson_dialog() -> Dialog:
     return Dialog(
         Window(
             Format(
-                "{feedback}Choose a student or book a {personal_label}.\n"
-                "Current assignee: {subject_label}.{picker_page}"
+                template(
+                    "bot.lessons.subject_window",
+                    "feedback",
+                    "personal_label",
+                    "subject_label",
+                    "picker_page",
+                )
             ),
             Column(
                 Select(
@@ -1135,85 +1155,97 @@ def build_lesson_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.lessons.previous_button")),
                     id="previous_students",
                     on_click=previous_students,
                     when="has_previous_students",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.lessons.next_button")),
                     id="next_students",
                     on_click=next_students,
                     when="has_next_students",
                 ),
             ),
             Button(
-                Const("Personal lesson"),
+                Const(t("bot.lessons.personal_button")),
                 id="personal",
                 on_click=choose_personal_lesson,
             ),
-            Button(Const("Back"), id="back", on_click=cancel_subject_picker),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=cancel_subject_picker
+            ),
             state=LessonScreens.subject,
         ),
         Window(
-            Format("{feedback}{kind_assignee_text}"),
-            Button(Const("One time"), id="once", on_click=choose_once),
-            Button(Const("Weekly"), id="weekly", on_click=choose_weekly),
+            Format(
+                template("bot.lessons.kind_window", "feedback", "kind_assignee_text")
+            ),
             Button(
-                Const("Change assignee"),
+                Const(t("bot.lessons.once_button")), id="once", on_click=choose_once
+            ),
+            Button(
+                Const(t("bot.lessons.weekly_button")),
+                id="weekly",
+                on_click=choose_weekly,
+            ),
+            Button(
+                Const(t("bot.lessons.change_assignee_button")),
                 id="change_assignee",
                 on_click=edit_subject_from_kind,
                 when="can_edit_subject",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.kind,
         ),
         Window(
             Format(
-                "{feedback}Choose lesson duration. The teacher default is "
-                "{default_duration}."
+                template("bot.lessons.duration_window", "feedback", "default_duration")
             ),
             Button(
-                Format("Use default ({default_duration})"),
+                Format(template("bot.lessons.use_default_button", "default_duration")),
                 id="default_duration",
                 on_click=use_default_duration,
             ),
-            Button(Const("Custom duration"), id="custom", on_click=custom_duration),
-            Button(Const("Back"), id="back", on_click=cancel_duration_edit),
+            Button(
+                Const(t("bot.lessons.custom_duration_button")),
+                id="custom",
+                on_click=custom_duration,
+            ),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=cancel_duration_edit
+            ),
             state=LessonScreens.duration,
         ),
         Window(
-            Format(
-                "{feedback}Enter the custom duration in minutes. Only teachers "
-                "can change it."
-            ),
+            Format(template("bot.lessons.duration_input_window", "feedback")),
             TextInput("duration", on_success=duration_input),
-            Button(Const("Back"), id="back", on_click=cancel_duration_edit),
+            Button(
+                Const(t("bot.common.back")), id="back", on_click=cancel_duration_edit
+            ),
             state=LessonScreens.duration_input,
         ),
         Window(
             Format(
-                "{feedback}{duration_summary}\n"
-                "Enter the lesson start date as DD MM, DD:MM or DD/MM, "
-                "optionally followed by a year."
+                template(
+                    "bot.lessons.start_date_window", "feedback", "duration_summary"
+                )
             ),
             TextInput(
                 "start_date", on_success=start_date_input, on_error=_date_input_error
             ),
             Button(
-                Const("Change duration"),
+                Const(t("bot.lessons.edit_duration_button")),
                 id="edit_duration",
                 on_click=edit_duration_from_start_date,
                 when="can_edit_duration",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.start_date,
         ),
         Window(
             Format(
-                "{feedback}{duration_summary}\n"
-                "Choose the weekday for this weekly lesson. A lesson on today's "
-                "weekday starts next week."
+                template("bot.lessons.weekday_window", "feedback", "duration_summary")
             ),
             Column(
                 Select(
@@ -1225,128 +1257,182 @@ def build_lesson_dialog() -> Dialog:
                 )
             ),
             Button(
-                Const("Change duration"),
+                Const(t("bot.lessons.edit_duration_button")),
                 id="edit_duration",
                 on_click=edit_duration_from_start_date,
                 when="can_edit_duration",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.weekday,
         ),
         Window(
             Format(
-                "{feedback}{start_date_confirmation}\nConfirm this inferred "
-                "next-year date."
+                template(
+                    "bot.lessons.confirm_start_window",
+                    "feedback",
+                    "start_date_confirmation",
+                )
             ),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_start_date),
-            Button(Const("Change date"), id="change", on_click=edit_start_date),
+            Button(
+                Const(t("bot.lessons.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_start_date,
+            ),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="change",
+                on_click=edit_start_date,
+            ),
             state=LessonScreens.confirm_start_date,
         ),
         Window(
-            Format("{feedback}{slot_prompt}"),
+            Format(
+                template("bot.lessons.start_time_window", "feedback", "slot_prompt")
+            ),
             *slot_picker_widgets(
                 on_select=select_slot, on_toggle_step=toggle_slot_granularity
             ),
             Button(
-                Const("Retry"), id="retry", on_click=retry_slots, when="slots_failed"
+                Const(t("bot.lessons.retry_button")),
+                id="retry",
+                on_click=retry_slots,
+                when="slots_failed",
             ),
             Button(
-                Const("Enter time manually"),
+                Const(t("bot.lessons.manual_time_button")),
                 id="manual",
                 on_click=open_manual_time,
                 when="can_enter_manually",
             ),
-            Button(Const("Change date"), id="change_date", on_click=edit_start_date),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="change_date",
+                on_click=edit_start_date,
+            ),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.start_time,
         ),
         Window(
-            Format("{feedback}Enter the local lesson start time as HH:MM or HH MM."),
+            Format(template("bot.lessons.manual_start_window", "feedback")),
             TextInput(
                 "start_time", on_success=start_time_input, on_error=_date_input_error
             ),
-            Button(Const("Back to times"), id="slots", on_click=back_to_slots),
-            Button(Const("Change date"), id="change_date", on_click=edit_start_date),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(
+                Const(t("bot.lessons.back_to_times_button")),
+                id="slots",
+                on_click=back_to_slots,
+            ),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="change_date",
+                on_click=edit_start_date,
+            ),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.manual_time,
         ),
         Window(
-            Format(
-                "{feedback}Enter the last lesson start date (inclusive) as DD MM, "
-                "DD:MM or DD/MM, optionally followed by a year."
-            ),
+            Format(template("bot.lessons.cutoff_date_window", "feedback")),
             TextInput(
                 "cutoff_date", on_success=cutoff_date_input, on_error=_date_input_error
             ),
             Button(
-                Const("Change start time"), id="change_start", on_click=edit_start_time
+                Const(t("bot.lessons.change_start_button")),
+                id="change_start",
+                on_click=edit_start_time,
             ),
-            Button(Const("No end"), id="no_end", on_click=choose_no_end),
-            Button(Const("Back"), id="back", on_click=cancel_cutoff_edit),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(
+                Const(t("bot.lessons.no_end_button")),
+                id="no_end",
+                on_click=choose_no_end,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=cancel_cutoff_edit),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.cutoff_date,
         ),
         Window(
             Format(
-                "{feedback}{cutoff_date_confirmation}\nConfirm the inferred end "
-                "date. The series cutoff is the following local midnight."
+                template(
+                    "bot.lessons.confirm_cutoff_window",
+                    "feedback",
+                    "cutoff_date_confirmation",
+                )
             ),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_cutoff_date),
-            Button(Const("Change date"), id="change", on_click=change_cutoff_date),
-            Button(Const("No end"), id="no_end", on_click=choose_no_end),
-            Button(Const("Back"), id="back", on_click=cancel_cutoff_edit),
+            Button(
+                Const(t("bot.lessons.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_cutoff_date,
+            ),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="change",
+                on_click=change_cutoff_date,
+            ),
+            Button(
+                Const(t("bot.lessons.no_end_button")),
+                id="no_end",
+                on_click=choose_no_end,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=cancel_cutoff_edit),
             state=LessonScreens.confirm_cutoff_date,
         ),
         Window(
-            Format("{feedback}Review lesson for {subject_label}\n{review}"),
+            Format(
+                template(
+                    "bot.lessons.review_window", "feedback", "subject_label", "review"
+                )
+            ),
             Button(
-                Const("Create lesson"),
+                Const(t("bot.lessons.create_button")),
                 id="submit",
                 on_click=submit_lesson,
                 when="can_submit",
             ),
             Button(
-                Const("Change date"),
+                Const(t("bot.lessons.change_date_button")),
                 id="edit_date",
                 on_click=edit_start_date,
                 when="can_edit",
             ),
             Button(
-                Const("Change time"),
+                Const(t("bot.lessons.change_time_button")),
                 id="edit_time",
                 on_click=edit_start_time,
                 when="can_edit",
             ),
             Button(
-                Const("Change duration"),
+                Const(t("bot.lessons.edit_duration_button")),
                 id="edit_duration",
                 on_click=edit_duration,
                 when="can_edit_duration",
             ),
             Button(
-                Const("Change assignee"),
+                Const(t("bot.lessons.change_assignee_button")),
                 id="edit_subject",
                 on_click=edit_subject,
                 when="can_edit_subject",
             ),
             Button(
-                Const("Change series end"),
+                Const(t("bot.lessons.change_series_end_button")),
                 id="edit_cutoff",
                 on_click=edit_cutoff_date,
                 when="can_edit_cutoff",
             ),
             Button(
-                Const("Reload schedule"),
+                Const(t("bot.lessons.reload_schedule_button")),
                 id="reload",
                 on_click=reload_schedule_after_write,
                 when="can_reload",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=return_home),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=return_home),
             state=LessonScreens.review,
         ),
         Window(
-            Format("{feedback}Return home and retry after the backend is available."),
-            Button(Const("Back to home"), id="home", on_click=return_home),
+            Format(template("bot.lessons.unavailable_window", "feedback")),
+            Button(
+                Const(t("bot.lessons.home_button")),
+                id="home",
+                on_click=return_home,
+            ),
             state=LessonScreens.unavailable,
         ),
         getter=lesson_data,

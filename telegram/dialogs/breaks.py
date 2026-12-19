@@ -15,6 +15,7 @@ from aiogram_dialog.widgets.kbd import Button, Column, Group, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import BaseModel, ValidationError
 
+from i18n import t, template
 from telegram.api import (
     BackendError,
     BackendOutcomeUnknown,
@@ -208,8 +209,13 @@ def _break_label(item: EventManagementItem, timezone: str) -> str:
     start = item.next_occurrence_start or item.start
     end = start + (item.end - item.start)
     if item.is_recurrent:
-        return f"Weekly · {format_weekday_times_in_timezone(start, timezone, end=end)}"
-    return f"One-time · {_format_interval(start, end, timezone)}"
+        return t(
+            "bot.breaks.weekly_label",
+            interval=format_weekday_times_in_timezone(start, timezone, end=end),
+        )
+    return t(
+        "bot.breaks.one_time_label", interval=_format_interval(start, end, timezone)
+    )
 
 
 async def _load_page(
@@ -305,7 +311,7 @@ async def select_break(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Reload the list and select a current break."
+        manager.dialog_data["error"] = t("bot.breaks.reload_list_error")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data["kind"] = "weekly" if selected["is_recurrent"] else "once"
@@ -439,7 +445,7 @@ async def _accept_start_date(
     data = manager.dialog_data
     start_date = data.get("pending_start_date")
     if not isinstance(start_date, str):
-        data["error"] = "Enter a valid break start date."
+        data["error"] = t("bot.breaks.invalid_start_date_error")
         await manager.show(show_mode=ShowMode.EDIT)
         return False
 
@@ -477,10 +483,7 @@ async def _accept_start_date(
     _finish_field_edit(data)
     _invalidate_preview(data)
     if data["cutoff_invalid"]:
-        data["error"] = (
-            "The current series end no longer includes the first break. "
-            "Change the series end before saving."
-        )
+        data["error"] = t("bot.breaks.series_end_excludes_first")
     await manager.switch_to(BreakScreens.review, show_mode=ShowMode.EDIT)
     return True
 
@@ -1809,8 +1812,19 @@ async def break_error(
 def build_break_dialog() -> Dialog:
     return Dialog(
         Window(
-            Format("{feedback}{title}\n{empty_state}\n{notice}\nTimezone: {timezone}"),
-            Button(Const("Add break"), id="add", on_click=open_add_break),
+            Format(
+                template(
+                    "bot.breaks.events_window",
+                    "feedback",
+                    "title",
+                    "empty_state",
+                    "notice",
+                    "timezone",
+                )
+            ),
+            Button(
+                Const(t("bot.breaks.add_button")), id="add", on_click=open_add_break
+            ),
             Column(
                 Select(
                     Format("{item[0]}"),
@@ -1822,53 +1836,65 @@ def build_break_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.breaks.previous_button")),
                     id="previous",
                     on_click=previous_events,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.breaks.next_button")),
                     id="next",
                     on_click=next_events,
                     when="has_next",
                 ),
             ),
-            Button(Const("Back to home"), id="home", on_click=return_home),
+            Button(Const(t("bot.breaks.home_button")), id="home", on_click=return_home),
             state=BreakScreens.events,
         ),
         Window(
-            Const("What kind of break do you want to add?"),
-            Button(Const("One-time break"), id="once", on_click=choose_one_time),
-            Button(Const("Recurring break"), id="weekly", on_click=choose_weekly),
-            Button(Const("Back"), id="back", on_click=back_to_list),
+            Const(t("bot.breaks.add_kind_window")),
+            Button(
+                Const(t("bot.breaks.once_button")), id="once", on_click=choose_one_time
+            ),
+            Button(
+                Const(t("bot.breaks.weekly_button")),
+                id="weekly",
+                on_click=choose_weekly,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_to_list),
             state=BreakScreens.add_kind,
         ),
         Window(
-            Format("{feedback}{detail_text}\n{notice}"),
-            Button(
-                Const("Edit break"), id="edit", on_click=begin_edit, when="can_manage"
+            Format(
+                template(
+                    "bot.breaks.detail_window", "feedback", "detail_text", "notice"
+                )
             ),
             Button(
-                Const("Delete break"),
+                Const(t("bot.breaks.edit_button")),
+                id="edit",
+                on_click=begin_edit,
+                when="can_manage",
+            ),
+            Button(
+                Const(t("bot.breaks.delete_button")),
                 id="delete",
                 on_click=delete_break,
                 when="can_manage",
             ),
             Button(
-                Const("Reload break"),
+                Const(t("bot.breaks.reload_button")),
                 id="reload",
                 on_click=reload_state,
                 when="can_reload",
             ),
-            Button(Const("Back to list"), id="list", on_click=back_to_list),
+            Button(
+                Const(t("bot.breaks.list_button")), id="list", on_click=back_to_list
+            ),
             state=BreakScreens.detail,
         ),
         Window(
-            Format(
-                "{feedback}Choose the weekday for this weekly break. A break on "
-                "today's weekday starts next week."
-            ),
+            Format(template("bot.breaks.weekday_window", "feedback")),
             Column(
                 Select(
                     Format("{item[0]}"),
@@ -1879,183 +1905,247 @@ def build_break_dialog() -> Dialog:
                 )
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.weekday,
         ),
         Window(
-            Format(
-                "{feedback}Enter the break date as DD MM, DD:MM, or DD/MM, "
-                "optionally with a year."
-            ),
+            Format(template("bot.breaks.start_date_window", "feedback")),
             TextInput("start_date", on_success=start_date_input, on_error=break_error),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.start_date,
         ),
         Window(
             Format(
-                "{feedback}{start_date_confirmation}\nConfirm this inferred "
-                "next-year date."
+                template(
+                    "bot.breaks.confirm_start_date_window",
+                    "feedback",
+                    "start_date_confirmation",
+                )
             ),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_start_date),
-            Button(Const("Change date"), id="change", on_click=change_start_date),
             Button(
-                Const("Back"),
+                Const(t("bot.breaks.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_start_date,
+            ),
+            Button(
+                Const(t("bot.breaks.change_date_button")),
+                id="change",
+                on_click=change_start_date,
+            ),
+            Button(
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.confirm_start_date,
         ),
         Window(
-            Format("{feedback}{start_slot_prompt}\nTimezone: {viewer_timezone}"),
+            Format(
+                template(
+                    "bot.breaks.start_time_window",
+                    "feedback",
+                    "start_slot_prompt",
+                    "viewer_timezone",
+                )
+            ),
             *slot_picker_widgets(
                 on_select=select_start_slot, on_toggle_step=toggle_start_granularity
             ),
             Button(
-                Const("Retry"),
+                Const(t("bot.breaks.retry_button")),
                 id="retry",
                 on_click=retry_start_slots,
                 when="slots_failed",
             ),
             Button(
-                Const("Enter time manually"), id="manual", on_click=open_manual_start
+                Const(t("bot.breaks.manual_time_button")),
+                id="manual",
+                on_click=open_manual_start,
             ),
             Button(
-                Const("Change date"),
+                Const(t("bot.breaks.change_date_button")),
                 id="date",
                 on_click=change_start_date,
                 when="can_change_date",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.start_time,
         ),
         Window(
             Format(
-                "{feedback}Enter the break start time as HH:MM or HH MM.\n"
-                "Timezone: {viewer_timezone}"
+                template(
+                    "bot.breaks.manual_start_window", "feedback", "viewer_timezone"
+                )
             ),
             TextInput("start_time", on_success=start_time_input, on_error=break_error),
-            Button(Const("Back to times"), id="slots", on_click=back_to_start_slots),
             Button(
-                Const("Change date"),
+                Const(t("bot.breaks.back_to_times_button")),
+                id="slots",
+                on_click=back_to_start_slots,
+            ),
+            Button(
+                Const(t("bot.breaks.change_date_button")),
                 id="date",
                 on_click=change_start_date,
                 when="can_change_date",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.manual_start_time,
         ),
         Window(
-            Format("{feedback}{notice}{end_slot_prompt}\nTimezone: {viewer_timezone}"),
+            Format(
+                template(
+                    "bot.breaks.end_time_window",
+                    "feedback",
+                    "notice",
+                    "end_slot_prompt",
+                    "viewer_timezone",
+                )
+            ),
             *slot_picker_widgets(
                 on_select=select_end_slot, on_toggle_step=toggle_end_granularity
             ),
             Button(
-                Const("Retry"),
+                Const(t("bot.breaks.retry_button")),
                 id="retry",
                 on_click=retry_end_slots,
                 when="slots_failed",
             ),
-            Button(Const("Enter time manually"), id="manual", on_click=open_manual_end),
-            Button(Const("Change start time"), id="start", on_click=change_start_time),
             Button(
-                Const("Back"),
+                Const(t("bot.breaks.manual_time_button")),
+                id="manual",
+                on_click=open_manual_end,
+            ),
+            Button(
+                Const(t("bot.breaks.change_start_time_button")),
+                id="start",
+                on_click=change_start_time,
+            ),
+            Button(
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.end_time,
         ),
         Window(
             Format(
-                "{feedback}{notice}Enter the break end time on the same local date.\n"
-                "Timezone: {viewer_timezone}"
+                template(
+                    "bot.breaks.manual_end_window",
+                    "feedback",
+                    "notice",
+                    "viewer_timezone",
+                )
             ),
             TextInput("end_time", on_success=end_time_input, on_error=break_error),
-            Button(Const("Back to times"), id="slots", on_click=back_to_end_slots),
-            Button(Const("Change start time"), id="start", on_click=change_start_time),
             Button(
-                Const("Back"),
+                Const(t("bot.breaks.back_to_times_button")),
+                id="slots",
+                on_click=back_to_end_slots,
+            ),
+            Button(
+                Const(t("bot.breaks.change_start_time_button")),
+                id="start",
+                on_click=change_start_time,
+            ),
+            Button(
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.manual_end_time,
         ),
         Window(
-            Format(
-                "{feedback}Enter the last recurring break date (inclusive) as "
-                "DD MM, DD:MM, or DD/MM, optionally with a year."
-            ),
+            Format(template("bot.breaks.cutoff_date_window", "feedback")),
             TextInput(
                 "cutoff_date", on_success=cutoff_date_input, on_error=break_error
             ),
             Button(
-                Const("No end"),
+                Const(t("bot.breaks.no_end_button")),
                 id="no_end",
                 on_click=choose_no_end,
                 when="can_clear_cutoff",
             ),
-            Button(Const("Change break time"), id="time", on_click=change_start_time),
             Button(
-                Const("Back"),
+                Const(t("bot.breaks.change_break_time_button")),
+                id="time",
+                on_click=change_start_time,
+            ),
+            Button(
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.cutoff_date,
         ),
         Window(
             Format(
-                "{feedback}{cutoff_date_confirmation}\nConfirm the inferred end "
-                "date. The series cutoff is the following local midnight."
+                template(
+                    "bot.breaks.confirm_cutoff_window",
+                    "feedback",
+                    "cutoff_date_confirmation",
+                )
             ),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_cutoff_date),
-            Button(Const("Change date"), id="change", on_click=change_cutoff_date),
             Button(
-                Const("No end"),
+                Const(t("bot.breaks.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_cutoff_date,
+            ),
+            Button(
+                Const(t("bot.breaks.change_date_button")),
+                id="change",
+                on_click=change_cutoff_date,
+            ),
+            Button(
+                Const(t("bot.breaks.no_end_button")),
                 id="no_end",
                 on_click=choose_no_end,
                 when="can_clear_cutoff",
             ),
             Button(
-                Const("Back"),
+                Const(t("bot.common.back")),
                 id="back",
                 on_click=back_from_field_edit,
                 when="has_field_snapshot",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.confirm_cutoff_date,
         ),
         Window(
-            Format("{feedback}{review}\n{notice}"),
+            Format(
+                template("bot.breaks.review_window", "feedback", "review", "notice")
+            ),
             Button(
                 Format("{save_label}"),
                 id="submit",
@@ -2063,32 +2153,32 @@ def build_break_dialog() -> Dialog:
                 when="can_submit",
             ),
             Button(
-                Const("Reload"),
+                Const(t("bot.breaks.reload_short_button")),
                 id="reload",
                 on_click=reload_state,
                 when="can_reload",
             ),
             Group(
                 Button(
-                    Const("Change date"),
+                    Const(t("bot.breaks.change_date_button")),
                     id="change_date",
                     on_click=edit_start_date,
                     when="can_edit",
                 ),
                 Button(
-                    Const("Change start"),
+                    Const(t("bot.breaks.change_start_button")),
                     id="change_start",
                     on_click=edit_start_time,
                     when="can_edit",
                 ),
                 Button(
-                    Const("Change end"),
+                    Const(t("bot.breaks.change_end_button")),
                     id="change_end",
                     on_click=edit_end_time,
                     when="can_edit",
                 ),
                 Button(
-                    Const("Change series end"),
+                    Const(t("bot.breaks.change_series_end_button")),
                     id="change_cutoff",
                     on_click=edit_cutoff_date,
                     when="can_edit_cutoff",
@@ -2096,41 +2186,46 @@ def build_break_dialog() -> Dialog:
                 width=2,
             ),
             Button(
-                Const("Back to event"),
+                Const(t("bot.breaks.back_to_event_button")),
                 id="detail",
                 on_click=back_to_detail,
                 when="can_back_to_detail",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_list),
+            Button(Const(t("bot.common.cancel")), id="cancel", on_click=back_to_list),
             state=BreakScreens.review,
         ),
         Window(
             Format(
-                "{feedback}This break overlaps the following lessons:\n"
-                "{affected}\n\n{warning}\nTimezone: {timezone}"
+                template(
+                    "bot.breaks.displacement_window",
+                    "feedback",
+                    "affected",
+                    "warning",
+                    "timezone",
+                )
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.breaks.previous_button")),
                     id="previous",
                     on_click=previous_preview,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.breaks.next_button")),
                     id="next",
                     on_click=next_preview,
                     when="has_next",
                 ),
             ),
             Button(
-                Const("Confirm and displace lessons"),
+                Const(t("bot.breaks.confirm_displace_button")),
                 id="confirm",
                 on_click=confirm_displacement,
                 when="can_confirm",
             ),
             Button(
-                Const("Cancel; make no changes"),
+                Const(t("bot.breaks.cancel_displace_button")),
                 id="cancel",
                 on_click=cancel_displacement,
             ),

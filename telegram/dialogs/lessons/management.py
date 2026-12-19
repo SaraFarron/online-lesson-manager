@@ -12,6 +12,7 @@ from aiogram_dialog.widgets.kbd import Button, Column, Row, Select
 from aiogram_dialog.widgets.text import Const, Format
 from pydantic import ValidationError
 
+from i18n import t, template
 from telegram.api import (
     BackendError,
     BackendOutcomeUnknown,
@@ -218,7 +219,7 @@ async def select_managed_lesson(
         None,
     )
     if selected is None:
-        manager.dialog_data["error"] = "Reload the list and select a current lesson."
+        manager.dialog_data["error"] = t("bot.lessons.reload_list_select")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data["kind"] = "weekly" if selected["is_recurrent"] else "once"
@@ -288,8 +289,12 @@ def _automatic_break_text(
     relation: str,
 ) -> str:
     if minutes == 0:
-        return f"No automatic break is reserved after {relation}."
-    return f"Autobreak after {relation}: {format_duration(minutes)}."
+        return t("bot.lessons.auto_break_none", relation=relation)
+    return t(
+        "bot.lessons.auto_break_set",
+        relation=relation,
+        duration=format_duration(minutes),
+    )
 
 
 def _list_label(
@@ -299,7 +304,11 @@ def _list_label(
     teacher_id: UUID | None = None,
     is_student: bool = False,
 ) -> str:
-    recurrence = "Weekly" if item.is_recurrent else "One time"
+    recurrence = (
+        t("bot.lessons.recurrence_weekly")
+        if item.is_recurrent
+        else t("bot.lessons.recurrence_one_time")
+    )
     occurrence_start = item.next_occurrence_start or item.start
     if item.is_recurrent:
         when = format_weekday_times_in_timezone(occurrence_start, timezone)
@@ -308,10 +317,14 @@ def _list_label(
     if is_student:
         label = f"{recurrence} · {when}"
     else:
-        subject = "Lesson" if teacher_id == item.user_id else item.subject_label
+        subject = (
+            t("bot.lessons.lesson_label")
+            if teacher_id == item.user_id
+            else item.subject_label
+        )
         label = f"{recurrence} · {subject} · {when}"
     if item.visibility_status == "hidden_by_vacation":
-        label += " · hidden by vacation"
+        label += t("bot.lessons.hidden_by_vacation_label")
     return label
 
 
@@ -326,7 +339,7 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
     teacher_id = account.id if account.role == "TEACHER" else None
     is_student = account.role == "STUDENT"
     return {
-        "title": "Lessons",
+        "title": t("bot.lessons.list_title"),
         "events": [
             (
                 _list_label(
@@ -339,7 +352,7 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
             )
             for item in items
         ],
-        "empty_state": "No lessons." if total == 0 else "",
+        "empty_state": t("bot.lessons.empty_list") if total == 0 else "",
         "timezone": escape(data["viewer_timezone"]),
         "feedback": feedback_block(
             error=str(data.get("error", "")),
@@ -354,9 +367,10 @@ async def event_list_data(dialog_manager: DialogManager, **_: Any) -> dict[str, 
 def _format_detail(
     detail: EventManagementDetail, timezone: str, *, show_breaks: bool
 ) -> str:
-    text = (
-        f"{detail.subject_label}\n"
-        f"First lesson: {_format_interval(detail.start, detail.end, timezone)}"
+    text = t(
+        "bot.lessons.detail_header",
+        subject=detail.subject_label,
+        interval=_format_interval(detail.start, detail.end, timezone),
     )
     if detail.is_recurrent:
         assert detail.interval is not None
@@ -368,57 +382,61 @@ def _format_detail(
             else None
         )
         recurrence_timezone_note = (
-            f"\nRecurrence timezone: {recurrence_timezone}"
+            t(
+                "bot.lessons.detail_recurrence_timezone",
+                recurrence_timezone=recurrence_timezone,
+            )
             if recurrence_timezone != timezone
             else ""
         )
-        text += (
-            f"\nWeekly interval: every {detail.interval} day(s)"
-            f"\nSeries end (inclusive): "
-            f"{_format_date(inclusive_end, timezone) if inclusive_end else 'No end'}"
-            f"\nCancelled occurrences: {detail.cancelled_occurrences}"
-            f"{recurrence_timezone_note}"
+        series_end = (
+            _format_date(inclusive_end, timezone)
+            if inclusive_end
+            else t("bot.lessons.no_end_label")
+        )
+        text += t(
+            "bot.lessons.detail_weekly",
+            interval=detail.interval,
+            series_end=series_end,
+            cancelled=detail.cancelled_occurrences,
+            recurrence_timezone_note=recurrence_timezone_note,
         )
         if show_breaks and detail.event_type == "LESSON":
             text += "\n" + _automatic_break_text(
                 detail.post_break_minutes,
-                relation="each lesson",
+                relation=t("bot.lessons.relation_each_lesson"),
             )
         if detail.cancels:
-            text += (
-                "\nSelect a cancelled occurrence below to inspect its exact interval."
-            )
+            text += "\n" + t("bot.lessons.detail_select_cancelled")
     else:
         if show_breaks and detail.event_type == "LESSON":
             text += "\n" + _automatic_break_text(
                 detail.post_break_minutes,
-                relation="this lesson",
+                relation=t("bot.lessons.relation_this_lesson"),
             )
         if detail.visibility_status == "hidden_by_vacation":
-            text += "\nThis lesson is hidden by a vacation but remains manageable."
+            text += "\n" + t("bot.lessons.detail_hidden_by_vacation")
     if detail.inspected_occurrence is not None:
         occurrence = detail.inspected_occurrence
         status = {
-            "visible": "visible",
-            "hidden_by_vacation": "hidden by vacation",
-            "cancelled": "cancelled",
+            "visible": t("bot.lessons.status_visible"),
+            "hidden_by_vacation": t("bot.lessons.status_hidden_by_vacation"),
+            "cancelled": t("bot.lessons.status_cancelled"),
         }[occurrence.status]
-        text += (
-            f"\nSelected occurrence: "
-            f"{_format_interval(occurrence.start, occurrence.end, timezone)} "
-            f"({status})"
+        text += t(
+            "bot.lessons.detail_selected_occurrence",
+            interval=_format_interval(occurrence.start, occurrence.end, timezone),
+            status=status,
         )
         if show_breaks and detail.event_type == "LESSON":
             if occurrence.status == "cancelled":
-                text += (
-                    "\nNo automatic break is reserved after this cancelled occurrence."
-                )
+                text += "\n" + t("bot.lessons.auto_break_cancelled_occurrence")
             else:
                 text += "\n" + _automatic_break_text(
                     detail.post_break_minutes,
-                    relation="this occurrence",
+                    relation=t("bot.lessons.relation_this_occurrence"),
                 )
-    text += f"\nTimezone: {timezone}"
+    text += "\n" + t("bot.lessons.detail_timezone", timezone=timezone)
     return text
 
 
@@ -428,7 +446,10 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     cancel_skip = int(data.get("cancel_skip", 0))
     cancellation_items = [
         (
-            f"Cancelled · {_format_datetime(item.start, data['viewer_timezone'])}",
+            t(
+                "bot.lessons.cancelled_item",
+                when=_format_datetime(item.start, data["viewer_timezone"]),
+            ),
             item.start.isoformat(),
         )
         for item in detail.cancels[cancel_skip : cancel_skip + 10]
@@ -468,7 +489,7 @@ async def detail_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
 async def begin_inspect_occurrence(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
-    await _begin_date(manager, "inspect", "the recurring lesson occurrence")
+    await _begin_date(manager, "inspect", t("bot.lessons.prompt_occurrence_date"))
 
 
 async def inspect_cancelled_occurrence(
@@ -486,8 +507,8 @@ async def inspect_cancelled_occurrence(
         for cancel in detail.cancels[cancel_skip : cancel_skip + 10]
     }
     if item not in starts:
-        manager.dialog_data["error"] = (
-            "Reload the series and select a current cancellation."
+        manager.dialog_data["error"] = t(
+            "bot.lessons.reload_series_select_cancellation"
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return
@@ -534,7 +555,7 @@ async def begin_edit(
         manager.dialog_data["detail"] = detail.model_copy(
             update={"inspected_occurrence": None}
         ).model_dump(mode="json")
-    await _begin_date(manager, "edit", "the new lesson start date")
+    await _begin_date(manager, "edit", t("bot.lessons.prompt_new_lesson_date"))
 
 
 async def _begin_date(
@@ -542,7 +563,7 @@ async def _begin_date(
 ) -> None:
     manager.dialog_data.update(
         date_action=action,
-        date_prompt=f"Enter {prompt} as DD MM, DD:MM or DD/MM, optionally with year.",
+        date_prompt=t("bot.lessons.date_prompt", prompt=prompt),
         date_value=None,
         resolution=None,
         error="",
@@ -612,7 +633,7 @@ async def _continue_date(sender_id: int, chat_id: int, manager: DialogManager) -
             cutoff = resolution.end.utc
             new_start = data["resolution"]["start"]["utc"]
             if cutoff <= datetime.fromisoformat(new_start):
-                raise ValueError("The series end date must include the first lesson.")
+                raise ValueError(t("bot.lessons.series_end_must_include_first_lesson"))
         except (BackendError, BackendUnavailable, OverflowError, ValueError) as exc:
             data["error"] = str(exc)
             await manager.show(show_mode=ShowMode.EDIT)
@@ -623,9 +644,9 @@ async def _continue_date(sender_id: int, chat_id: int, manager: DialogManager) -
 
     data["error"] = ""
     data["time_prompt"] = {
-        "inspect": "Enter the occurrence start time shown in your schedule.",
-        "edit": "Enter the new lesson start time in your timezone.",
-        "move": "Enter the replacement start date's local time.",
+        "inspect": t("bot.lessons.time_prompt_inspect"),
+        "edit": t("bot.lessons.time_prompt_edit"),
+        "move": t("bot.lessons.time_prompt_move"),
     }[action]
     if action == "inspect":
         await manager.switch_to(LessonManagementScreens.time, show_mode=ShowMode.EDIT)
@@ -681,10 +702,7 @@ def _prepare_cutoff_editor(manager: DialogManager, cutoff: datetime | None) -> N
     manager.dialog_data.update(
         date_action="cutoff",
         date_value=cutoff_date.isoformat() if cutoff_date else None,
-        date_prompt=(
-            "Enter the last weekly lesson date (inclusive), "
-            "using DD MM, DD:MM or DD/MM."
-        ),
+        date_prompt=t("bot.lessons.cutoff_date_prompt"),
         date_confirmation="",
         error="",
         notice="",
@@ -879,7 +897,7 @@ async def select_slot(
         raise ValueError("Event management requires a private chat")
     slot = find_slot(manager.dialog_data, item)
     if slot is None:
-        manager.dialog_data["error"] = "Choose a time from the current list."
+        manager.dialog_data["error"] = t("bot.lessons.choose_time_current_list")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     await _apply_time(
@@ -925,7 +943,7 @@ async def back_to_slots(
 async def begin_move_occurrence(
     _callback: CallbackQuery, _button: Button, manager: DialogManager
 ) -> None:
-    await _begin_date(manager, "move", "the replacement lesson start date")
+    await _begin_date(manager, "move", t("bot.lessons.prompt_replacement_date"))
 
 
 def _duration_seconds(detail: EventManagementDetail) -> int:
@@ -939,7 +957,7 @@ def _format_duration_seconds(duration_seconds: int) -> str:
     minutes, seconds = divmod(duration_seconds, 60)
     formatted = format_duration(minutes)
     if seconds:
-        formatted += f" {seconds} seconds"
+        formatted += t("bot.lessons.seconds_suffix", seconds=seconds)
     return formatted
 
 
@@ -967,52 +985,59 @@ def _review_text(manager: DialogManager) -> str:
         start, end = _resolved_interval(
             data["move_resolution"], _duration_seconds(detail)
         )
-        return (
-            f"Move this exact occurrence?\n"
-            f"From: {_format_interval(occurrence.start, occurrence.end, data['viewer_timezone'])}\n"
-            f"To: {_format_interval(start, end, data['viewer_timezone'])}\n"
-            f"Duration: {_format_duration_seconds(_duration_seconds(detail))}\n"
-            "The original weekly occurrence will be cancelled and replaced by "
-            "a one-time lesson."
-            + (
-                "\n"
-                + _automatic_break_text(
-                    detail.post_break_minutes,
-                    relation="replacement lesson",
-                )
-                if _shows_breaks(data)
-                else ""
+        return t(
+            "bot.lessons.review_move_occurrence",
+            from_interval=_format_interval(
+                occurrence.start, occurrence.end, data["viewer_timezone"]
+            ),
+            to_interval=_format_interval(start, end, data["viewer_timezone"]),
+            duration=_format_duration_seconds(_duration_seconds(detail)),
+            timezone=data["viewer_timezone"],
+        ) + (
+            "\n"
+            + _automatic_break_text(
+                detail.post_break_minutes,
+                relation=t("bot.lessons.relation_replacement_lesson"),
             )
-            + f"\nTimezone: {data['viewer_timezone']}"
+            if _shows_breaks(data)
+            else ""
         )
 
     resolution = data["resolution"]
     start, end = _resolved_interval(resolution, _duration_seconds(detail))
-    text = (
-        f"Review lesson change for {detail.subject_label}\n"
-        f"Lesson time: {_format_interval(start, end, data['viewer_timezone'])}\n"
-        f"Duration: {_format_duration_seconds(_duration_seconds(detail))}\n"
-        f"Timezone: {data['viewer_timezone']}"
+    text = t(
+        "bot.lessons.review_change",
+        subject=detail.subject_label,
+        interval=_format_interval(start, end, data["viewer_timezone"]),
+        duration=_format_duration_seconds(_duration_seconds(detail)),
+        timezone=data["viewer_timezone"],
     )
     if _shows_breaks(data):
         text += "\n" + _automatic_break_text(
             detail.post_break_minutes,
-            relation="each lesson" if detail.is_recurrent else "this lesson",
+            relation=(
+                t("bot.lessons.relation_each_lesson")
+                if detail.is_recurrent
+                else t("bot.lessons.relation_this_lesson")
+            ),
         )
     if detail.is_recurrent:
         cutoff_data = data.get("interval_end")
         cutoff = datetime.fromisoformat(cutoff_data) if cutoff_data else None
         if cutoff is None:
-            text += "\nLast weekly lesson (inclusive): No end"
+            text += "\n" + t("bot.lessons.review_last_weekly_no_end")
         else:
             inclusive_end = _format_date(
                 cutoff.astimezone(timezone).date() - timedelta(days=1),
                 data["viewer_timezone"],
             )
-            text += f"\nLast weekly lesson (inclusive): {inclusive_end}"
+            text += "\n" + t("bot.lessons.review_last_weekly_date", date=inclusive_end)
         recurrence_timezone = detail.recurrence_timezone or "UTC"
         if recurrence_timezone != data["viewer_timezone"]:
-            text += f"\nWeekly starts use {recurrence_timezone}."
+            text += "\n" + t(
+                "bot.lessons.review_weekly_starts_use",
+                recurrence_timezone=recurrence_timezone,
+            )
     return text
 
 
@@ -1027,7 +1052,7 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
     try:
         review = _review_text(dialog_manager)
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
-        review = f"Review could not be displayed: {exc}"
+        review = t("bot.lessons.review_could_not_display", error=exc)
     return {
         "review": escape(review),
         "feedback": feedback_block(
@@ -1036,7 +1061,9 @@ async def review_data(dialog_manager: DialogManager, **_: Any) -> dict[str, Any]
         ),
         "notice": escape(str(data.get("notice", ""))),
         "save_label": (
-            "Move occurrence" if data.get("date_action") == "move" else "Save change"
+            t("bot.lessons.move_occurrence_button")
+            if data.get("date_action") == "move"
+            else t("bot.lessons.save_change_button")
         ),
         "is_move": data.get("date_action") == "move",
         "can_change_cutoff": (
@@ -1059,12 +1086,12 @@ async def begin_delete(
         confirm_action="delete",
         confirm_text=(
             (
-                "Delete the entire weekly series and all remaining occurrences?"
+                t("bot.lessons.confirm_delete_series")
                 if detail.is_recurrent
-                else "Delete this one-time lesson?"
+                else t("bot.lessons.confirm_delete_one_time")
             )
             + (
-                " Its automatic break reservations will also be removed."
+                t("bot.lessons.confirm_delete_breaks_note")
                 if _shows_breaks(manager.dialog_data) and detail.post_break_minutes > 0
                 else ""
             )
@@ -1081,23 +1108,24 @@ async def begin_cancel_occurrence(
     detail = _detail(manager)
     occurrence = detail.inspected_occurrence
     if occurrence is None or occurrence.status == "cancelled":
-        manager.dialog_data["error"] = (
-            "Reload the series before changing this occurrence."
-        )
+        manager.dialog_data["error"] = t("bot.lessons.reload_series_before_change")
         await manager.show(show_mode=ShowMode.EDIT)
         return
     manager.dialog_data.update(
         confirm_action="cancel_occurrence",
         confirm_text=(
-            "Cancel only this weekly occurrence?\n"
-            f"{_format_datetime(occurrence.start, manager.dialog_data['viewer_timezone'])}\n"
-            f"Timezone: {manager.dialog_data['viewer_timezone']}\n"
-            "The rest of the series will remain unchanged."
+            t(
+                "bot.lessons.confirm_cancel_occurrence",
+                when=_format_datetime(
+                    occurrence.start, manager.dialog_data["viewer_timezone"]
+                ),
+                timezone=manager.dialog_data["viewer_timezone"],
+            )
             + (
                 (
-                    "\nIts automatic break reservation will also be removed."
+                    t("bot.lessons.confirm_cancel_break_removed")
                     if detail.post_break_minutes > 0
-                    else "\nNo automatic break is reserved after this occurrence."
+                    else t("bot.lessons.confirm_cancel_no_break")
                 )
                 if _shows_breaks(manager.dialog_data)
                 else ""
@@ -1130,9 +1158,9 @@ async def confirm_action(
                 callback.message.chat.id,
                 revision=detail.revision,
             )
-            notice = "Lesson deleted."
+            notice = t("bot.lessons.notice_deleted")
             if _shows_breaks(data) and detail.post_break_minutes > 0:
-                notice += " Its automatic break reservations were also removed."
+                notice += t("bot.lessons.notice_deleted_breaks_removed")
             data.update(submitting=False, operation="delete", notice=notice)
             await _load_page(callback, manager, int(data["skip"]))
             manager.dialog_data["notice"] = notice
@@ -1325,7 +1353,7 @@ async def reload_management_state(
                 manager.dialog_data.update(
                     outcome_unknown=False,
                     needs_reload=False,
-                    notice="The lesson is no longer available.",
+                    notice=t("bot.lessons.notice_no_longer_available"),
                     error="",
                     warning="",
                     operation=None,
@@ -1341,7 +1369,7 @@ async def reload_management_state(
         data.update(
             needs_reload=False,
             outcome_unknown=False,
-            notice="The lesson still exists. Its current details were reloaded.",
+            notice=t("bot.lessons.notice_still_exists"),
             operation=None,
         )
         await _reload_detail(callback, manager)
@@ -1361,10 +1389,7 @@ async def reload_management_state(
         occurrence_start=occurrence_start,
     )
     if previous_outcome_unknown and not manager.dialog_data.get("needs_reload"):
-        manager.dialog_data["warning"] = (
-            "The previous write outcome was unknown. Current details were reloaded; "
-            "no write was repeated."
-        )
+        manager.dialog_data["warning"] = t("bot.lessons.warning_outcome_unknown")
         manager.dialog_data["notice"] = ""
 
 
@@ -1431,7 +1456,16 @@ async def return_to_home(
 def build_event_management_dialog() -> Dialog:
     return Dialog(
         Window(
-            Format("{feedback}{title}\n{empty_state}\n{notice}\nTimezone: {timezone}"),
+            Format(
+                template(
+                    "bot.lessons.events_window",
+                    "feedback",
+                    "title",
+                    "empty_state",
+                    "notice",
+                    "timezone",
+                )
+            ),
             Column(
                 Select(
                     Format("{item[0]}"),
@@ -1443,43 +1477,47 @@ def build_event_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous"),
+                    Const(t("bot.lessons.previous_button")),
                     id="previous",
                     on_click=previous_events,
                     when="has_previous",
                 ),
                 Button(
-                    Const("Next ▶"),
+                    Const(t("bot.lessons.next_button")),
                     id="next",
                     on_click=next_events,
                     when="has_next",
                 ),
             ),
-            Button(Const("Back"), id="back", on_click=return_to_home),
+            Button(Const(t("bot.common.back")), id="back", on_click=return_to_home),
             state=LessonManagementScreens.events,
         ),
         Window(
-            Format("{feedback}{detail_text}\n{notice}"),
+            Format(
+                template(
+                    "bot.lessons.detail_window", "feedback", "detail_text", "notice"
+                )
+            ),
             Button(
-                Const("Edit lesson or series"),
+                Const(t("bot.lessons.edit_button")),
                 id="edit",
                 on_click=begin_edit,
                 when="can_manage_event",
             ),
             Button(
-                Const("Change series end"),
+                Const(t("bot.lessons.change_series_end_button")),
                 id="change_cutoff_from_detail",
                 on_click=begin_edit_cutoff_from_detail,
                 when="can_edit_cutoff",
             ),
             Button(
-                Const("Delete lesson or series"),
+                Const(t("bot.lessons.delete_button")),
                 id="delete",
                 on_click=begin_delete,
                 when="can_manage_event",
             ),
             Button(
-                Const("Inspect occurrence"),
+                Const(t("bot.lessons.inspect_occurrence_button")),
                 id="inspect",
                 on_click=begin_inspect_occurrence,
                 when="is_recurrent",
@@ -1494,99 +1532,150 @@ def build_event_management_dialog() -> Dialog:
             ),
             Row(
                 Button(
-                    Const("◀ Previous cancellations"),
+                    Const(t("bot.lessons.previous_cancellations_button")),
                     id="previous_cancellations",
                     on_click=previous_cancellations,
                     when="has_previous_cancellations",
                 ),
                 Button(
-                    Const("More cancellations ▶"),
+                    Const(t("bot.lessons.next_cancellations_button")),
                     id="next_cancellations",
                     on_click=next_cancellations,
                     when="has_next_cancellations",
                 ),
             ),
             Button(
-                Const("Cancel this occurrence"),
+                Const(t("bot.lessons.cancel_occurrence_button")),
                 id="cancel_occurrence",
                 on_click=begin_cancel_occurrence,
                 when="can_manage_occurrence",
             ),
             Button(
-                Const("Move this occurrence"),
+                Const(t("bot.lessons.move_occurrence_button")),
                 id="move_occurrence",
                 on_click=begin_move_occurrence,
                 when="can_manage_occurrence",
             ),
             Button(
-                Const("Clear occurrence selection"),
+                Const(t("bot.lessons.clear_occurrence_button")),
                 id="clear_occurrence",
                 on_click=clear_inspected_occurrence,
                 when="has_occurrence",
             ),
             Button(
-                Const("Reload event"),
+                Const(t("bot.lessons.reload_event_button")),
                 id="reload",
                 on_click=reload_management_state,
                 when="can_reload",
             ),
-            Button(Const("Back to list"), id="list", on_click=back_to_list),
+            Button(
+                Const(t("bot.lessons.back_to_list_button")),
+                id="list",
+                on_click=back_to_list,
+            ),
             state=LessonManagementScreens.detail,
         ),
         Window(
-            Format("{feedback}{date_prompt}"),
+            Format(template("bot.lessons.date_window", "feedback", "date_prompt")),
             TextInput("date_input", on_success=date_input),
             Button(
-                Const("No end"),
+                Const(t("bot.lessons.no_end_button")),
                 id="no_end",
                 on_click=choose_no_end,
                 when="is_cutoff_action",
             ),
-            Button(Const("Back"), id="back", on_click=back_from_date),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_from_date),
             state=LessonManagementScreens.date,
         ),
         Window(
             Format(
-                "{feedback}{date_confirmation}\nConfirm this inferred next-year date."
+                template(
+                    "bot.lessons.confirm_date_window",
+                    "feedback",
+                    "date_confirmation",
+                )
             ),
-            Button(Const("Confirm date"), id="confirm", on_click=confirm_date),
-            Button(Const("Change date"), id="change", on_click=change_date),
-            Button(Const("Back"), id="back", on_click=back_from_date),
+            Button(
+                Const(t("bot.lessons.confirm_date_button")),
+                id="confirm",
+                on_click=confirm_date,
+            ),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="change",
+                on_click=change_date,
+            ),
+            Button(Const(t("bot.common.back")), id="back", on_click=back_from_date),
             state=LessonManagementScreens.confirm_date,
         ),
         Window(
-            Format("{feedback}{time_prompt}\nTimezone: {viewer_timezone}"),
+            Format(
+                template(
+                    "bot.lessons.time_window",
+                    "feedback",
+                    "time_prompt",
+                    "viewer_timezone",
+                )
+            ),
             TextInput("time_input", on_success=time_input),
             Button(
-                Const("Back to times"),
+                Const(t("bot.lessons.back_to_times_button")),
                 id="slots",
                 on_click=back_to_slots,
                 when="has_slot_picker",
             ),
-            Button(Const("Change date"), id="date", on_click=change_date),
-            Button(Const("Back to event"), id="detail", on_click=back_to_detail),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="date",
+                on_click=change_date,
+            ),
+            Button(
+                Const(t("bot.lessons.back_to_event_button")),
+                id="detail",
+                on_click=back_to_detail,
+            ),
             state=LessonManagementScreens.time,
         ),
         Window(
-            Format("{feedback}{slot_prompt}\nTimezone: {viewer_timezone}"),
+            Format(
+                template(
+                    "bot.lessons.slot_window",
+                    "feedback",
+                    "slot_prompt",
+                    "viewer_timezone",
+                )
+            ),
             *slot_picker_widgets(
                 on_select=select_slot, on_toggle_step=toggle_slot_granularity
             ),
             Button(
-                Const("Retry"), id="retry", on_click=retry_slots, when="slots_failed"
+                Const(t("bot.lessons.retry_button")),
+                id="retry",
+                on_click=retry_slots,
+                when="slots_failed",
             ),
             Button(
-                Const("Enter time manually"),
+                Const(t("bot.lessons.manual_time_button")),
                 id="manual",
                 on_click=open_manual_time,
                 when="can_enter_manually",
             ),
-            Button(Const("Change date"), id="date", on_click=change_date),
-            Button(Const("Back to event"), id="detail", on_click=back_to_detail),
+            Button(
+                Const(t("bot.lessons.change_date_button")),
+                id="date",
+                on_click=change_date,
+            ),
+            Button(
+                Const(t("bot.lessons.back_to_event_button")),
+                id="detail",
+                on_click=back_to_detail,
+            ),
             state=LessonManagementScreens.slots,
         ),
         Window(
-            Format("{feedback}{review}\n{notice}"),
+            Format(
+                template("bot.lessons.review_window", "feedback", "review", "notice")
+            ),
             Button(
                 Format("{save_label}"),
                 id="submit",
@@ -1594,41 +1683,49 @@ def build_event_management_dialog() -> Dialog:
                 when="can_submit",
             ),
             Button(
-                Const("Change date/time"),
+                Const(t("bot.lessons.change_date_time_button")),
                 id="edit",
                 on_click=edit_again,
                 when="can_submit",
             ),
             Button(
-                Const("Change series end"),
+                Const(t("bot.lessons.change_series_end_button")),
                 id="change_cutoff",
                 on_click=begin_edit_cutoff,
                 when="can_change_cutoff",
             ),
             Button(
-                Const("Reload event"),
+                Const(t("bot.lessons.reload_event_button")),
                 id="reload",
                 on_click=reload_management_state,
                 when="can_reload",
             ),
-            Button(Const("Back to event"), id="back", on_click=back_to_detail),
+            Button(
+                Const(t("bot.lessons.back_to_event_button")),
+                id="back",
+                on_click=back_to_detail,
+            ),
             state=LessonManagementScreens.review,
         ),
         Window(
-            Format("{feedback}{confirm_text}"),
+            Format(template("bot.lessons.confirm_window", "feedback", "confirm_text")),
             Button(
-                Const("Confirm"),
+                Const(t("bot.lessons.confirm_button")),
                 id="confirm",
                 on_click=confirm_action,
                 when="can_confirm",
             ),
             Button(
-                Const("Reload event"),
+                Const(t("bot.lessons.reload_event_button")),
                 id="reload",
                 on_click=reload_management_state,
                 when="can_reload",
             ),
-            Button(Const("Cancel"), id="cancel", on_click=back_to_detail),
+            Button(
+                Const(t("bot.common.cancel")),
+                id="cancel",
+                on_click=back_to_detail,
+            ),
             state=LessonManagementScreens.confirm,
         ),
         getter=management_data,
@@ -1687,18 +1784,18 @@ def _slot_view(manager: DialogManager) -> dict[str, Any]:
         and _slot_query(manager) is not None
     )
     if data.get("slots_failed"):
-        prompt = "Choose retry or enter the time manually."
+        prompt = t("bot.lessons.slot_retry_prompt")
     elif data.get("slot_options"):
         prompt = (
-            "Choose the replacement lesson start time."
+            t("bot.lessons.slot_choose_move_prompt")
             if action == "move"
-            else "Choose the new lesson start time."
+            else t("bot.lessons.slot_choose_edit_prompt")
         )
     elif data.get("date_value"):
         day = date.fromisoformat(data["date_value"])
-        prompt = (
-            f"No free times on {_format_date(day, data['viewer_timezone'])}. "
-            "Choose another date."
+        prompt = t(
+            "bot.lessons.slot_no_free",
+            date=_format_date(day, data["viewer_timezone"]),
         )
     else:
         prompt = ""
