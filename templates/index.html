@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Главная – {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <h1>Добро пожаловать в {{ app_name }}</h1>
+    <p>Шаблон FastAPI с HTMX, готовый к работе.</p>
+    <a href="/login" class="btn">Войти</a>
+</section>
+
+<!-- Example HTMX fragment: clicking the button swaps in server-rendered HTML -->
+<section>
+    <h2>Время сервера</h2>
+    <div id="server-time">
+        <button hx-get="/htmx/server-time" hx-target="#server-time" hx-swap="outerHTML">
+            Запросить время сервера
+        </button>
+    </div>
+</section>
+{% endblock %}
