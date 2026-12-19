@@ -53,6 +53,7 @@ from backend.homework.services.attachments import (
     stage_attachment,
     stream_attachment,
 )
+from i18n import t
 
 router = APIRouter(prefix="/homework", tags=["homework"])
 HomeworkSettings = Annotated[HomeworkConfig, Depends(get_homework_settings)]
@@ -60,7 +61,7 @@ HomeworkSettings = Annotated[HomeworkConfig, Depends(get_homework_settings)]
 
 def _require_teacher_or_student(user: User) -> None:
     if user.role not in {Roles.TEACHER.value, Roles.STUDENT.value}:
-        raise Forbidden("Only teachers and students can use homework attachments")
+        raise Forbidden(t("api.homework.attachments_role_forbidden"))
 
 
 @router.post(
@@ -195,7 +196,7 @@ def _staged_attachment_response(
 ) -> StagedAttachmentPublic:
     expires_at = attachment.staged_until
     if expires_at is None:
-        raise Forbidden("Attachment is no longer staged")
+        raise Forbidden(t("api.homework.attachment_not_staged"))
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
     return StagedAttachmentPublic(
@@ -228,14 +229,14 @@ async def upload_attachment(
                 file = form.get("file")
                 if not isinstance(file, UploadFile):
                     raise HTTPException(
-                        status_code=422, detail="Exactly one file field is required"
+                        status_code=422, detail=t("api.homework.exactly_one_file")
                     )
                 attachment = await stage_attachment(
                     session, user, file, operation_key, config
                 )
     except TimeoutError as exc:
         raise HTTPException(
-            status_code=408, detail="Attachment upload timed out"
+            status_code=408, detail=t("api.homework.upload_timeout")
         ) from exc
     return _staged_attachment_response(attachment)
 

@@ -20,10 +20,11 @@ from backend.events.visibility import filter_vacation_visibility
 from backend.exceptions import BadRequest, Conflict, Forbidden
 from backend.schedule.presentation import shape_schedule
 from backend.schedule.schemas import SchedulePeriod, ScheduleResponse
+from i18n import t
 
-UNLINKED_STUDENT_DETAIL = "Student is not linked to a teacher"
+UNLINKED_STUDENT_DETAIL = t("api.auth.student_not_linked")
 INVALID_LINKED_TEACHER_DETAIL = "Linked teacher cannot provide a schedule"
-UNSUPPORTED_SCHEDULE_ROLE_DETAIL = "Only teachers and students can view schedules"
+UNSUPPORTED_SCHEDULE_ROLE_DETAIL = t("api.schedule.role_not_allowed")
 UNNAMED_STUDENT = "Unnamed student"
 PERSONAL_LESSON = "Personal lesson"
 

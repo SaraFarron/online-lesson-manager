@@ -21,6 +21,7 @@ from backend.homework.schemas import (
     LessonOccurrenceReference,
     LessonSourceKind,
 )
+from i18n import t
 
 
 def _stored_lesson_reference(homework: Homework) -> LessonOccurrenceReference | None:
@@ -36,11 +37,11 @@ def _stored_lesson_reference(homework: Homework) -> LessonOccurrenceReference | 
         or homework.lesson_source_id is None
         or homework.lesson_occurrence_start is None
     ):
-        raise ValidationError("Homework has an invalid lesson association")
+        raise ValidationError(t("api.homework.invalid_lesson_association"))
     try:
         kind = LessonSourceKind(homework.lesson_kind)
     except ValueError as exc:
-        raise ValidationError("Homework has an invalid lesson source kind") from exc
+        raise ValidationError(t("api.homework.invalid_lesson_source")) from exc
 
     return LessonOccurrenceReference(
         kind=kind,
@@ -98,11 +99,11 @@ async def _visibility_filters(
             is not None
         )
         if has_historical_relationship is None and not has_active_teacher:
-            raise Forbidden("Student must have a current or historical teacher link")
+            raise Forbidden(t("api.homework.teacher_link_required"))
         filters.append(Homework.student_id == viewer.id)
         return filters
 
-    raise Forbidden("Only teachers and students can read homework")
+    raise Forbidden(t("api.homework.read_role_forbidden"))
 
 
 def _homework_item(
@@ -206,7 +207,7 @@ async def get_homework_detail(
         )
     ).one_or_none()
     if row is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
 
     homework, student_name = row
     materials = (

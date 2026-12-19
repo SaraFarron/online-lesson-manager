@@ -54,6 +54,7 @@ from backend.auth.utils import (
 )
 from backend.exceptions import Conflict
 from backend.homework.models import Homework
+from i18n import t
 
 
 @dataclass(frozen=True)
@@ -457,7 +458,7 @@ async def update_user(
         if user.telegram_user_id is not None and user.hashed_password is None:
             raise HTTPException(
                 status_code=400,
-                detail="Password credentials are not supported for Telegram-only accounts",
+                detail=t("api.auth.password_not_supported"),
             )
         if actor is not None and actor.id == user.id and user.role == Roles.STUDENT:
             changed = (

@@ -25,6 +25,7 @@ from backend.homework.schemas import (
 )
 from backend.homework.services.staged_attachments import load_staged_attachments
 from backend.notifications import service as notification_service
+from i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ def _submission_response(
         homework.status != HomeworkStatus.COMPLETE.value
         or homework.completion_source is None
     ):
-        raise Conflict("Homework submission completion state is invalid")
+        raise Conflict(t("api.homework.submission_state_invalid"))
     return HomeworkSubmissionCreated(
         version=submission.version,
         assignment_status=HomeworkStatus(homework.status),
@@ -77,13 +78,13 @@ async def _existing_submission(
         if submission.text != payload.text or attachment_ids != set(
             payload.attachment_ids
         ):
-            raise Conflict("Operation key was already used for another submission")
+            raise Conflict(t("api.homework.operation_key_reused_submission"))
         return _submission_response(homework, submission)
     except SQLAlchemyError as exc:
         logger.exception("Unable to reconcile homework submission operation")
         raise HTTPException(
             status_code=503,
-            detail="Submission outcome could not be reconciled; retry with the same key",
+            detail=t("api.homework.submission_reconcile_failed"),
         ) from exc
 
 
@@ -94,7 +95,7 @@ async def create_submission(
     payload: HomeworkSubmissionCreate,
 ) -> HomeworkSubmissionCreated:
     if student.role != Roles.STUDENT:
-        raise Forbidden("Only students can submit homework")
+        raise Forbidden(t("api.homework.only_students_submit"))
     teacher_id = await session.scalar(
         select(Homework.teacher_id).where(
             Homework.id == homework_id,
@@ -104,7 +105,7 @@ async def create_submission(
         )
     )
     if teacher_id is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
     return await run_serialized_schedule_mutation(
         session,
         teacher_id,
@@ -122,7 +123,7 @@ async def _create_submission_in_transaction(
     payload: HomeworkSubmissionCreate,
 ) -> HomeworkSubmissionCreated:
     if student.role != Roles.STUDENT:
-        raise Forbidden("Only students can submit homework")
+        raise Forbidden(t("api.homework.only_students_submit"))
 
     active_student = await session.scalar(
         select(User)
@@ -135,7 +136,7 @@ async def _create_submission_in_transaction(
         .with_for_update()
     )
     if active_student is None:
-        raise Forbidden("Student account is not active")
+        raise Forbidden(t("api.homework.student_inactive"))
 
     homework = await session.scalar(
         select(Homework)
@@ -148,9 +149,9 @@ async def _create_submission_in_transaction(
         .with_for_update()
     )
     if homework is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
     if active_student.teacher_id != homework.teacher_id:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
     active_teacher = await session.scalar(
         select(User)
         .where(
@@ -161,16 +162,16 @@ async def _create_submission_in_transaction(
         .options(selectinload(User.teacher_profile))
     )
     if active_teacher is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
 
     replay = await _existing_submission(session, homework_id, payload)
     if replay is not None:
         return replay
     if homework.status == HomeworkStatus.COMPLETE.value:
         if homework.completion_source == HomeworkCompletionSource.TEACHER.value:
-            raise Conflict("Teacher-completed homework cannot receive a submission")
+            raise Conflict(t("api.homework.teacher_completed_no_submission"))
         if homework.completion_source != HomeworkCompletionSource.STUDENT_SUBMISSION:
-            raise Conflict("Homework is not available for submission")
+            raise Conflict(t("api.homework.not_available_for_submission"))
 
     try:
         attachments = await load_staged_attachments(
@@ -223,7 +224,7 @@ async def _create_submission_in_transaction(
     try:
         locked = await session.scalar(lock_statement.returning(Homework.id))
         if locked is None:
-            raise NotFound("Homework not found")
+            raise NotFound(t("api.homework.not_found"))
         if completion_source is not None:
             homework.status = HomeworkStatus.COMPLETE.value
             homework.completion_source = completion_source
@@ -263,7 +264,7 @@ async def _create_submission_in_transaction(
         replay = await _existing_submission(session, homework_id, payload)
         if replay is not None:
             return replay
-        raise Conflict("Homework submission could not be finalized") from exc
+        raise Conflict(t("api.homework.submission_finalize_failed")) from exc
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.exception("Homework submission finalization outcome is unknown")
@@ -272,7 +273,7 @@ async def _create_submission_in_transaction(
             return replay
         raise HTTPException(
             status_code=503,
-            detail="Submission outcome is unknown; retry with the same key",
+            detail=t("api.homework.submission_outcome_unknown"),
         ) from exc
 
     return _submission_response(homework, submission)

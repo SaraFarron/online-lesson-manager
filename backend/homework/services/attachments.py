@@ -32,6 +32,7 @@ from backend.homework.constants import (
     UPLOAD_LOCK_STALE_AFTER_SECONDS,
 )
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
+from i18n import t
 
 logger = logging.getLogger(__name__)
 _STORAGE_KEY = re.compile(r"[0-9a-f]{32}\Z")
@@ -89,7 +90,7 @@ async def _available_storage_root(config: HomeworkConfig) -> Path:
     except OSError as exc:
         logger.exception("Private homework storage is unavailable")
         raise HTTPException(
-            status_code=503, detail="Homework storage is unavailable"
+            status_code=503, detail=t("api.homework.storage_unavailable")
         ) from exc
 
 
@@ -108,7 +109,7 @@ async def _acquire_upload_lock(lock_path: Path) -> None:
                 if lock_age < UPLOAD_LOCK_STALE_AFTER_SECONDS:
                     raise HTTPException(
                         status_code=409,
-                        detail="Attachment upload is already in progress",
+                        detail=t("api.homework.upload_in_progress"),
                     ) from first_error
                 await aiofiles.os.remove(lock_path)
 
@@ -116,19 +117,19 @@ async def _acquire_upload_lock(lock_path: Path) -> None:
                 return
         except FileExistsError as exc:
             raise HTTPException(
-                status_code=409, detail="Attachment upload is already in progress"
+                status_code=409, detail=t("api.homework.upload_in_progress")
             ) from exc
         except HTTPException:
             raise
         except OSError as exc:
             logger.exception("Unable to recover a homework upload lock")
             raise HTTPException(
-                status_code=503, detail="Homework storage is unavailable"
+                status_code=503, detail=t("api.homework.storage_unavailable")
             ) from exc
     except OSError as exc:
         logger.exception("Unable to stage a homework attachment")
         raise HTTPException(
-            status_code=503, detail="Homework storage is unavailable"
+            status_code=503, detail=t("api.homework.storage_unavailable")
         ) from exc
 
 
@@ -136,7 +137,7 @@ def _storage_path(root: Path, storage_key: str) -> Path:
     if _STORAGE_KEY.fullmatch(storage_key) is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Attachment storage metadata is invalid",
+            detail=t("api.homework.storage_metadata_invalid"),
         )
     return root / storage_key
 
@@ -167,7 +168,7 @@ async def remove_committed_attachment_files(
     if not await _remove_paths(paths):
         raise HTTPException(
             status_code=503,
-            detail="Homework is hidden; file cleanup can be retried",
+            detail=t("api.homework.hidden_file_cleanup_retry"),
         )
 
 
@@ -195,10 +196,12 @@ async def _lock_active_attachment_owner(session: AsyncSession, owner: User) -> U
         .execution_options(populate_existing=True)
     )
     if locked_owner is None:
-        raise HTTPException(status_code=404, detail="Attachment owner not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_owner_not_found")
+        )
     if locked_owner.role == Roles.STUDENT and locked_owner.teacher_id is None:
         raise HTTPException(
-            status_code=409, detail="Student must be linked to a teacher to upload"
+            status_code=409, detail=t("api.homework.upload_requires_link")
         )
     return locked_owner
 
@@ -217,7 +220,9 @@ async def _load_existing_stage(
     if existing is None:
         return None
     if existing.owner_user_id != owner.id:
-        raise HTTPException(status_code=404, detail="Attachment not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_not_found")
+        )
     await _lock_active_attachment_owner(session, owner)
     result = await session.execute(
         select(HomeworkAttachment)
@@ -227,13 +232,15 @@ async def _load_existing_stage(
     )
     existing = result.scalar_one_or_none()
     if existing is None or existing.owner_user_id != owner.id:
-        raise HTTPException(status_code=404, detail="Attachment not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_not_found")
+        )
     if existing.cleanup_pending or existing.homework_id is not None:
         raise HTTPException(
-            status_code=409, detail="Attachment operation is already finalized"
+            status_code=409, detail=t("api.homework.attachment_finalized")
         )
     if _attachment_expired(existing):
-        raise HTTPException(status_code=410, detail="Staged attachment has expired")
+        raise HTTPException(status_code=410, detail=t("api.homework.staged_expired"))
     return existing
 
 
@@ -273,10 +280,10 @@ async def stage_attachment(
             if not cleaned:
                 raise HTTPException(
                     status_code=503,
-                    detail="Oversized upload could not be fully cleaned up",
+                    detail=t("api.homework.oversized_cleanup_failed"),
                 ) from exc
             raise HTTPException(
-                status_code=413, detail="Attachment exceeds the 20 MiB limit"
+                status_code=413, detail=t("api.homework.attachment_too_large")
             ) from exc
         except ClientDisconnect:
             await _remove_paths((temporary_path, final_path))
@@ -288,7 +295,7 @@ async def stage_attachment(
             await _remove_paths((temporary_path, final_path))
             logger.exception("Unable to write a homework attachment")
             raise HTTPException(
-                status_code=503, detail="Homework storage is unavailable"
+                status_code=503, detail=t("api.homework.storage_unavailable")
             ) from exc
 
         try:
@@ -305,14 +312,16 @@ async def stage_attachment(
                 if not await _remove_paths((final_path,)):
                     raise HTTPException(
                         status_code=503,
-                        detail="Attachment upload could not be reconciled",
+                        detail=t("api.homework.attachment_reconcile_failed"),
                     )
                 if existing.owner_user_id != owner.id:
-                    raise HTTPException(status_code=404, detail="Attachment not found")
+                    raise HTTPException(
+                        status_code=404, detail=t("api.homework.attachment_not_found")
+                    )
                 if existing.cleanup_pending or existing.homework_id is not None:
                     raise HTTPException(
                         status_code=409,
-                        detail="Attachment operation is already finalized",
+                        detail=t("api.homework.attachment_finalized"),
                     )
                 return existing
 
@@ -337,28 +346,28 @@ async def stage_attachment(
             if not await _remove_paths((final_path,)):
                 raise HTTPException(
                     status_code=503,
-                    detail="Attachment upload could not be reconciled",
+                    detail=t("api.homework.attachment_reconcile_failed"),
                 ) from exc
             if existing is not None and existing.owner_user_id == owner.id:
                 return existing
             if existing is not None:
                 raise HTTPException(
-                    status_code=404, detail="Attachment not found"
+                    status_code=404, detail=t("api.homework.attachment_not_found")
                 ) from exc
             raise HTTPException(
-                status_code=409, detail="Attachment upload could not be staged"
+                status_code=409, detail=t("api.homework.attachment_stage_failed")
             ) from exc
         except SQLAlchemyError as exc:
             await session.rollback()
             if not await _remove_paths((final_path,)):
                 raise HTTPException(
                     status_code=503,
-                    detail="Attachment upload could not be reconciled",
+                    detail=t("api.homework.attachment_reconcile_failed"),
                 ) from exc
             logger.exception("Unable to persist homework attachment metadata")
             raise HTTPException(
                 status_code=503,
-                detail="Attachment upload outcome is unknown; retry with the same key",
+                detail=t("api.homework.attachment_outcome_unknown"),
             ) from exc
         except BaseException:
             await session.rollback()
@@ -366,7 +375,7 @@ async def stage_attachment(
                 logger.exception("Unable to remove a rejected homework upload")
                 raise HTTPException(
                     status_code=503,
-                    detail="Rejected attachment upload could not be cleaned up",
+                    detail=t("api.homework.rejected_cleanup_failed"),
                 )
             raise
         return attachment
@@ -386,7 +395,8 @@ async def _mark_cleanup_pending(
             await session.rollback()
             logger.exception("Unable to persist homework attachment cleanup state")
             raise HTTPException(
-                status_code=503, detail="Attachment cleanup could not be recorded"
+                status_code=503,
+                detail=t("api.homework.attachment_cleanup_not_recorded"),
             ) from exc
 
 
@@ -394,14 +404,16 @@ async def _purge_staged_attachment(
     session: AsyncSession, attachment: HomeworkAttachment, root: Path
 ) -> None:
     if attachment.homework_id is not None or attachment.submission_id is not None:
-        raise HTTPException(status_code=409, detail="Attachment is already assigned")
+        raise HTTPException(
+            status_code=409, detail=t("api.homework.attachment_assigned")
+        )
 
     await _mark_cleanup_pending(session, attachment)
     path = _storage_path(root, attachment.storage_key)
     if not await _remove_paths((path,)):
         raise HTTPException(
             status_code=503,
-            detail="Attachment access is revoked; file cleanup can be retried",
+            detail=t("api.homework.access_revoked_cleanup_retry"),
         )
 
     await session.delete(attachment)
@@ -412,7 +424,7 @@ async def _purge_staged_attachment(
         logger.exception("Unable to remove staged attachment metadata")
         raise HTTPException(
             status_code=503,
-            detail="Attachment file was removed; metadata cleanup can be retried",
+            detail=t("api.homework.file_removed_metadata_retry"),
         ) from exc
 
 
@@ -438,7 +450,9 @@ async def cleanup_staged_attachment(
         .execution_options(populate_existing=True)
     )
     if owner is None:
-        raise HTTPException(status_code=404, detail="Attachment owner not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_owner_not_found")
+        )
     attachment = await session.scalar(
         select(HomeworkAttachment)
         .where(HomeworkAttachment.id == attachment_id)
@@ -446,9 +460,13 @@ async def cleanup_staged_attachment(
         .execution_options(populate_existing=True)
     )
     if attachment is None or attachment.owner_user_id != owner_user_id:
-        raise HTTPException(status_code=404, detail="Attachment not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_not_found")
+        )
     if attachment.homework_id is not None or attachment.submission_id is not None:
-        raise HTTPException(status_code=409, detail="Attachment is already assigned")
+        raise HTTPException(
+            status_code=409, detail=t("api.homework.attachment_assigned")
+        )
     await _purge_staged_attachment(
         session, attachment, await _available_storage_root(config)
     )
@@ -462,7 +480,9 @@ async def open_attachment_download(
 ) -> AttachmentDownload:
     attachment = await session.get(HomeworkAttachment, attachment_id)
     if attachment is None or attachment.cleanup_pending:
-        raise HTTPException(status_code=404, detail="Attachment not found")
+        raise HTTPException(
+            status_code=404, detail=t("api.homework.attachment_not_found")
+        )
 
     if attachment.homework_id is None:
         if (
@@ -470,7 +490,9 @@ async def open_attachment_download(
             or _attachment_expired(attachment)
             or attachment.staged_until is None
         ):
-            raise HTTPException(status_code=404, detail="Attachment not found")
+            raise HTTPException(
+                status_code=404, detail=t("api.homework.attachment_not_found")
+            )
     else:
         homework = await session.get(Homework, attachment.homework_id)
         if (
@@ -479,7 +501,9 @@ async def open_attachment_download(
             or homework.cleanup_pending
             or viewer.id not in {homework.teacher_id, homework.student_id}
         ):
-            raise HTTPException(status_code=404, detail="Attachment not found")
+            raise HTTPException(
+                status_code=404, detail=t("api.homework.attachment_not_found")
+            )
         student = await session.get(User, homework.student_id)
         teacher = await session.get(User, homework.teacher_id)
         retained_relationship = await session.scalar(
@@ -504,14 +528,18 @@ async def open_attachment_download(
             or not teacher.is_active
             or (retained_relationship is None and active_relationship is None)
         ):
-            raise HTTPException(status_code=404, detail="Attachment not found")
+            raise HTTPException(
+                status_code=404, detail=t("api.homework.attachment_not_found")
+            )
         expected_owner = (
             homework.student_id
             if attachment.submission_id is not None
             else homework.teacher_id
         )
         if attachment.owner_user_id != expected_owner:
-            raise HTTPException(status_code=404, detail="Attachment not found")
+            raise HTTPException(
+                status_code=404, detail=t("api.homework.attachment_not_found")
+            )
         if attachment.submission_id is not None:
             submission = await session.get(HomeworkSubmission, attachment.submission_id)
             if (
@@ -519,7 +547,9 @@ async def open_attachment_download(
                 or submission.homework_id != homework.id
                 or submission.student_id != homework.student_id
             ):
-                raise HTTPException(status_code=404, detail="Attachment not found")
+                raise HTTPException(
+                    status_code=404, detail=t("api.homework.attachment_not_found")
+                )
 
     root = await _available_storage_root(config)
     path = _storage_path(root, attachment.storage_key)
@@ -528,7 +558,7 @@ async def open_attachment_download(
     except OSError as exc:
         logger.exception("Unable to open a homework attachment")
         raise HTTPException(
-            status_code=503, detail="Attachment storage is unavailable"
+            status_code=503, detail=t("api.homework.attachment_storage_unavailable")
         ) from exc
     return AttachmentDownload(attachment.file_name, attachment.byte_size, file)
 
@@ -568,7 +598,7 @@ async def cleanup_expired_staged_attachments(
     except (OSError, SQLAlchemyError) as exc:
         logger.exception("Unable to enumerate staged homework attachments")
         raise HTTPException(
-            status_code=503, detail="Homework cleanup could not be started"
+            status_code=503, detail=t("api.homework.cleanup_not_started")
         ) from exc
 
     deleted_staged = 0

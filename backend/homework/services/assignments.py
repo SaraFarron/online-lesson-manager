@@ -27,6 +27,7 @@ from backend.homework.schemas import (
 )
 from backend.homework.services.staged_attachments import load_staged_attachments
 from backend.notifications import service as notification_service
+from i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ async def _existing_result(
         if homework is None:
             return None
         if homework.deleted_at is not None or homework.cleanup_pending:
-            raise Conflict("Assignment operation is no longer available")
+            raise Conflict(t("api.homework.assignment_unavailable"))
 
         lesson_kind, lesson_source_id, lesson_start = _lesson_values(
             payload.lesson_occurrence
@@ -87,7 +88,7 @@ async def _existing_result(
             )
         )
         if not matches:
-            raise Conflict("Idempotency key was already used for another assignment")
+            raise Conflict(t("api.homework.idempotency_reused"))
 
         attachment_ids = set(
             await session.scalars(
@@ -98,13 +99,13 @@ async def _existing_result(
             )
         )
         if attachment_ids != set(payload.attachment_ids):
-            raise Conflict("Idempotency key was already used for another assignment")
+            raise Conflict(t("api.homework.idempotency_reused"))
         return _created_response(homework, len(attachment_ids))
     except SQLAlchemyError as exc:
         logger.exception("Unable to reconcile homework assignment operation")
         raise HTTPException(
             status_code=503,
-            detail="Assignment outcome could not be reconciled; retry with the same key",
+            detail=t("api.homework.assignment_reconcile_failed"),
         ) from exc
 
 
@@ -120,7 +121,7 @@ async def _validate_lesson_occurrence(
 
     starts_at = normalize_utc(reference.starts_at)
     if starts_at <= datetime.now(UTC):
-        raise ValidationError("Lesson occurrence must be in the future")
+        raise ValidationError(t("api.homework.lesson_must_be_future"))
     try:
         range_end = starts_at + timedelta(microseconds=1)
     except OverflowError as exc:
@@ -146,7 +147,7 @@ async def _validate_lesson_occurrence(
         for occurrence in occurrences
     )
     if not is_active_lesson:
-        raise ValidationError("Active lesson occurrence was not found")
+        raise ValidationError(t("api.homework.lesson_not_found_active"))
     return values
 
 
@@ -157,7 +158,7 @@ async def create_assignment(
     operation_key: uuid.UUID,
 ) -> HomeworkCreated:
     if teacher.role != Roles.TEACHER:
-        raise Forbidden("Only teachers can create homework assignments")
+        raise Forbidden(t("api.homework.only_teachers_create"))
     return await run_serialized_schedule_mutation(
         session,
         teacher.id,
@@ -175,7 +176,7 @@ async def _create_assignment_in_transaction(
     operation_key: uuid.UUID,
 ) -> HomeworkCreated:
     if teacher.role != Roles.TEACHER:
-        raise Forbidden("Only teachers can create homework assignments")
+        raise Forbidden(t("api.homework.only_teachers_create"))
     teacher_id = teacher.id
 
     student = await session.scalar(
@@ -191,7 +192,7 @@ async def _create_assignment_in_transaction(
         .options(selectinload(User.student_profile))
     )
     if student is None:
-        raise Forbidden("Student is not actively linked to this teacher")
+        raise Forbidden(t("api.homework.student_not_linked_teacher"))
 
     replay = await _existing_result(session, teacher_id, payload, operation_key)
     if replay is not None:
@@ -240,7 +241,7 @@ async def _create_assignment_in_transaction(
         replay = await _existing_result(session, teacher_id, payload, operation_key)
         if replay is not None:
             return replay
-        raise Conflict("Homework assignment could not be finalized") from exc
+        raise Conflict(t("api.homework.assignment_finalize_failed")) from exc
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.exception("Homework assignment finalization outcome is unknown")
@@ -249,7 +250,7 @@ async def _create_assignment_in_transaction(
             return replay
         raise HTTPException(
             status_code=503,
-            detail="Assignment outcome is unknown; retry with the same key",
+            detail=t("api.homework.assignment_outcome_unknown"),
         ) from exc
 
     return _created_response(homework, len(attachments))

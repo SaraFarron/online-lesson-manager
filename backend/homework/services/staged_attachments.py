@@ -12,6 +12,7 @@ from backend.homework.constants import (
     MAX_ASSIGNMENT_ATTACHMENTS,
 )
 from backend.homework.models import HomeworkAttachment
+from i18n import t
 
 
 async def load_staged_attachments(
@@ -43,14 +44,14 @@ async def load_staged_attachments(
         ).all()
     )
     if len(attachments) != len(attachment_ids):
-        raise NotFound("Staged attachment not found")
+        raise NotFound(t("api.homework.staged_not_found"))
 
     now = datetime.now(UTC)
     if any(
         attachment.staged_until is None or normalize_utc(attachment.staged_until) <= now
         for attachment in attachments
     ):
-        raise HTTPException(status_code=410, detail="Staged attachment has expired")
+        raise HTTPException(status_code=410, detail=t("api.homework.staged_expired"))
     if sum(attachment.byte_size for attachment in attachments) > (
         MAX_ASSIGNMENT_ATTACHMENT_BYTES
     ):

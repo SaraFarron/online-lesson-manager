@@ -26,6 +26,7 @@ from backend.homework.schemas import (
     HomeworkSubmissionReviewItem,
 )
 from backend.homework.services import attachments as attachment_service
+from i18n import t
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ async def _active_teacher_homework(
     require_active_student: bool = True,
 ) -> Homework:
     if teacher.role != Roles.TEACHER:
-        raise Forbidden("Only teachers can manage homework")
+        raise Forbidden(t("api.homework.only_teachers_manage"))
     statement = select(Homework).where(
         Homework.id == homework_id,
         Homework.teacher_id == teacher.id,
@@ -80,7 +81,7 @@ async def _active_teacher_homework(
         statement = statement.with_for_update()
     homework = await session.scalar(statement)
     if homework is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
     return homework
 
 
@@ -90,7 +91,7 @@ def _completion_response(homework: Homework) -> HomeworkCompletionPublic:
         or homework.completion_source is None
         or homework.completed_at is None
     ):
-        raise Conflict("Homework completion state is invalid")
+        raise Conflict(t("api.homework.completion_state_invalid"))
     return HomeworkCompletionPublic(
         status=HomeworkStatus(homework.status),
         completion_source=HomeworkCompletionSource(homework.completion_source),
@@ -190,9 +191,9 @@ async def complete_homework(
     if homework.status == HomeworkStatus.COMPLETE.value:
         if homework.completion_source == HomeworkCompletionSource.TEACHER.value:
             return _completion_response(homework)
-        raise Conflict("Homework has already been completed by the student")
+        raise Conflict(t("api.homework.already_completed"))
     if homework.status != HomeworkStatus.INCOMPLETE.value:
-        raise Conflict("Homework is not available for completion")
+        raise Conflict(t("api.homework.not_available_for_completion"))
 
     homework.status = HomeworkStatus.COMPLETE.value
     homework.completion_source = HomeworkCompletionSource.TEACHER.value
@@ -214,7 +215,7 @@ async def complete_homework(
             logger.exception("Unable to reconcile teacher homework completion")
             raise HTTPException(
                 status_code=503,
-                detail="Completion outcome could not be reconciled",
+                detail=t("api.homework.completion_reconcile_failed"),
             ) from reconcile_error
         if completed is not None:
             if completed.completion_source == HomeworkCompletionSource.TEACHER.value:
@@ -222,11 +223,11 @@ async def complete_homework(
             if completed.completion_source == (
                 HomeworkCompletionSource.STUDENT_SUBMISSION.value
             ):
-                raise Conflict("Homework has already been completed by the student")
+                raise Conflict(t("api.homework.already_completed"))
         logger.exception("Teacher homework completion outcome is unknown")
         raise HTTPException(
             status_code=503,
-            detail="Completion outcome is unknown; retry the request",
+            detail=t("api.homework.completion_outcome_unknown"),
         ) from exc
     return _completion_response(homework)
 
@@ -272,7 +273,7 @@ async def delete_homework(
     config: HomeworkConfig,
 ) -> None:
     if teacher.role != Roles.TEACHER:
-        raise Forbidden("Only teachers can delete homework")
+        raise Forbidden(t("api.homework.only_teachers_delete"))
     assignment_teacher_id = await session.scalar(
         select(Homework.teacher_id).where(
             Homework.id == homework_id,
@@ -280,7 +281,7 @@ async def delete_homework(
         )
     )
     if assignment_teacher_id is None:
-        raise NotFound("Homework not found")
+        raise NotFound(t("api.homework.not_found"))
 
     async def mark_for_deletion() -> None:
         assignment = await session.scalar(
@@ -293,12 +294,12 @@ async def delete_homework(
             .execution_options(populate_existing=True)
         )
         if assignment is None:
-            raise NotFound("Homework not found")
+            raise NotFound(t("api.homework.not_found"))
 
         if assignment.deleted_at is None or not assignment.cleanup_pending:
             if assignment.deleted_at is None:
                 if not await _active_student_link_exists(session, assignment):
-                    raise NotFound("Homework not found")
+                    raise NotFound(t("api.homework.not_found"))
                 assignment.deleted_at = datetime.now(UTC)
             assignment.cleanup_pending = True
             attachments = list(
@@ -324,13 +325,13 @@ async def delete_homework(
                 logger.exception("Unable to reconcile homework deletion request")
                 raise HTTPException(
                     status_code=503,
-                    detail="Deletion outcome could not be reconciled; retry",
+                    detail=t("api.homework.deletion_reconcile_failed"),
                 ) from reconcile_error
             if tombstone is None:
                 logger.exception("Unable to persist homework deletion tombstone")
                 raise HTTPException(
                     status_code=503,
-                    detail="Homework could not be hidden; retry deletion",
+                    detail=t("api.homework.hide_failed"),
                 ) from exc
 
     await run_serialized_schedule_mutation(
@@ -383,5 +384,5 @@ async def delete_homework(
         logger.exception("Homework cleanup could not be finalized")
         raise HTTPException(
             status_code=503,
-            detail="Homework is hidden; file and metadata cleanup can be retried",
+            detail=t("api.homework.hidden_cleanup_retry"),
         ) from exc

@@ -1,11 +1,13 @@
 from fastapi import HTTPException, status
 
+from i18n import t
+
 
 class InvalidCredentials(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
+            detail=t("api.auth.invalid_credentials"),
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -14,7 +16,7 @@ class InactiveUser(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Inactive user",
+            detail=t("api.auth.inactive_user"),
         )
 
 
@@ -22,7 +24,7 @@ class InsufficientPermissions(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions",
+            detail=t("api.auth.insufficient_permissions"),
         )
 
 
@@ -30,7 +32,7 @@ class EmailAlreadyExists(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Email already registered",
+            detail=t("api.auth.email_registered"),
         )
 
 
@@ -38,7 +40,7 @@ class UserNotFound(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
+            detail=t("api.auth.user_not_found"),
         )
 
 
@@ -54,7 +56,7 @@ class TeacherCodeAlreadyExists(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Teacher code already in use",
+            detail=t("api.auth.teacher_code_in_use"),
         )
 
 
@@ -70,7 +72,7 @@ class NotAStudent(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is not a student",
+            detail=t("api.auth.not_a_student"),
         )
 
 
@@ -78,5 +80,5 @@ class StudentAlreadyLinked(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Student is already linked to a teacher",
+            detail=t("api.auth.student_already_linked"),
         )

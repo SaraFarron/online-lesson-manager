@@ -49,6 +49,7 @@ from backend.auth.utils import create_access_token
 from backend.events.booking_policy import get_teacher_preferences
 from backend.exceptions import BadRequest, Conflict
 from backend.homework.config import HomeworkConfig, get_homework_settings
+from i18n import t
 
 router = APIRouter(
     prefix="/auth",
@@ -99,13 +100,13 @@ async def login(
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
+            detail=t("api.auth.incorrect_credentials"),
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Inactive user",
+            detail=t("api.auth.inactive_user"),
         )
     return Token(access_token=create_access_token(str(user.id)))
 
@@ -145,11 +146,11 @@ async def read_teacher_context(
     if current_user.role != Roles.STUDENT:
         raise InsufficientPermissions()
     if current_user.teacher_id is None:
-        raise BadRequest("Student is not linked to a teacher")
+        raise BadRequest(t("api.auth.student_not_linked"))
 
     teacher = await service.get_user_by_id(session, current_user.teacher_id)
     if teacher is None or teacher.role != Roles.TEACHER or not teacher.is_active:
-        raise Conflict("Linked teacher cannot provide booking context")
+        raise Conflict(t("api.auth.teacher_no_booking_context"))
 
     preferences, timezone = await get_teacher_preferences(
         session, current_user.teacher_id
@@ -453,12 +454,12 @@ async def create_student_profile(
     if user.student_profile:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Student profile already exists for this user",
+            detail=t("api.auth.student_profile_exists"),
         )
     if user.role != Roles.STUDENT:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is not a student",
+            detail=t("api.auth.not_a_student"),
         )
     return await service.create_student_profile(
         session, student_profile_data=data, user=user, actor=current_user
@@ -475,7 +476,7 @@ async def get_student_profile(
     if not user.student_profile:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student profile does not exist for this user",
+            detail=t("api.auth.student_profile_missing"),
         )
     return user.student_profile
 
@@ -493,7 +494,7 @@ async def update_student_profile(
     if not user.student_profile:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Student profile does not exist for this user",
+            detail=t("api.auth.student_profile_missing"),
         )
     return await service.update_student_profile(
         session, student_profile_data=data, user=user, actor=current_user
@@ -513,12 +514,12 @@ async def create_teacher_profile(
     if user.teacher_profile:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Teacher profile already exists for this user",
+            detail=t("api.auth.teacher_profile_exists"),
         )
     if user.role != Roles.TEACHER:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is not a teacher",
+            detail=t("api.auth.not_a_teacher"),
         )
     return await service.create_teacher_profile(
         session, teacher_profile_data=data, user=user
@@ -535,7 +536,7 @@ async def get_teacher_profile(
     if not user.teacher_profile:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Teacher profile does not exist for this user",
+            detail=t("api.auth.teacher_profile_missing"),
         )
     return user.teacher_profile
 
@@ -557,7 +558,7 @@ async def update_teacher_profile(
     if not user.teacher_profile:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Teacher profile does not exist for this user",
+            detail=t("api.auth.teacher_profile_missing"),
         )
     return await service.update_teacher_profile(
         session, teacher_profile_data=data, user=user

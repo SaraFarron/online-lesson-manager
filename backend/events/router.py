@@ -18,6 +18,7 @@ from backend.events.management.schemas import (
 from backend.events.time_utils import normalize_utc, resolve_local_datetime
 from backend.exceptions import Forbidden, ValidationError
 from backend.schedule.router import ScheduleClockDep
+from i18n import t
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -31,14 +32,14 @@ async def resolve_event_local_time(
     user: CurrentUser, data: LocalIntervalResolutionRequest
 ) -> LocalIntervalResolution:
     if user.role not in {Roles.TEACHER, Roles.STUDENT}:
-        raise Forbidden("Only teachers and students can resolve event times")
+        raise Forbidden(t("api.events.resolve_role_forbidden"))
 
     start_local = resolve_local_datetime(data.start, user.timezone)
     end_local = resolve_local_datetime(data.end, user.timezone)
     start_utc = normalize_utc(start_local)
     end_utc = normalize_utc(end_local)
     if start_utc >= end_utc:
-        raise ValidationError("Resolved interval start must be before end")
+        raise ValidationError(t("api.events.resolved_interval_order"))
 
     return LocalIntervalResolution(
         timezone=user.timezone,
