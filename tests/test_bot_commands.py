@@ -3,6 +3,7 @@ from aiogram.types import BotCommandScopeAllPrivateChats
 from sqlalchemy import select
 
 from backend.auth.models import User
+from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher, publish_commands
 from tests.bot_support import BotDriver
@@ -41,23 +42,27 @@ async def test_home_has_no_settings_or_vacations_and_commands_open_dialogs(
         BotDriver(build_dispatcher(BackendClient(client, bot_service_key)), user_id=uid)
         for uid in (teacher_id, student_id)
     ]
+    roles = (
+        (t("bot.common.role_teacher"), t("bot.settings.menu_title_teacher")),
+        (t("bot.common.role_student"), t("bot.settings.menu_title_student")),
+    )
     try:
-        for driver, role in zip(drivers, ("TEACHER", "STUDENT"), strict=True):
+        for driver, (role, settings_title) in zip(drivers, roles, strict=True):
             await driver.text("/start")
             assert driver.session.last_message.text.startswith(role)
-            assert "Settings" not in _labels(driver)
-            assert "Vacations" not in _labels(driver)
+            assert "Настройки" not in _labels(driver)
+            assert "Отпуски" not in _labels(driver)
 
             # A fresh dispatcher state is not required: commands do not depend on /start.
             await driver.text("/settings")
-            assert f"{role} settings" in driver.session.last_message.text
-            await driver.click("Back to home")
+            assert settings_title in driver.session.last_message.text
+            await driver.click(t("bot.settings.home_button"))
             assert driver.session.last_message.text.startswith(role)
-            assert "Today" in _labels(driver)
+            assert t("bot.home.today_button") in _labels(driver)
 
             await driver.text("/vacations")
-            assert "Add vacation" in _labels(driver)
-            await driver.click("Back to home")
+            assert t("bot.vacations.add_button") in _labels(driver)
+            await driver.click(t("bot.vacations.home_button"))
             assert driver.session.last_message.text.startswith(role)
     finally:
         for driver in drivers:
@@ -71,10 +76,13 @@ async def test_commands_work_without_prior_start_state(client, bot_service_key) 
     )
     try:
         await driver.text("/vacations")
-        assert "Add vacation" in _labels(driver)
-        await driver.click("Back to home")
-        assert driver.session.last_message.text.startswith("TEACHER")
-        assert "Teacher code:" in driver.session.last_message.text
+        assert t("bot.vacations.add_button") in _labels(driver)
+        await driver.click(t("bot.vacations.home_button"))
+        assert driver.session.last_message.text.startswith(t("bot.common.role_teacher"))
+        assert (
+            t("bot.home.teacher_code", code=_view.teacher.code)
+            in driver.session.last_message.text
+        )
     finally:
         await driver.close()
 
@@ -183,7 +191,7 @@ async def test_start_sends_only_the_home_message(client, bot_service_key) -> Non
     )
     try:
         await driver.text("/start")
-        assert driver.session.last_message.text.startswith("TEACHER")
+        assert driver.session.last_message.text.startswith(t("bot.common.role_teacher"))
         assert (
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
             <= 1
@@ -208,7 +216,7 @@ async def test_start_with_payload_still_registers_after_command_deletion(
     try:
         await driver.text(f"/start t_{code.removeprefix('t_')}")
         assert driver.update_id in driver.all_deleted_message_ids()
-        assert "Confirm teacher" in _labels(driver)
+        assert t("bot.onboarding.confirm_teacher_button") in _labels(driver)
     finally:
         await driver.close()
 
@@ -224,8 +232,7 @@ async def test_command_deletion_refusal_is_silent_and_does_not_block_start(
         driver.session.delete_failure = "message can't be deleted for everyone"
         await driver.text("/start")
         text = driver.session.last_message.text
-        assert text.startswith("TEACHER")
-        assert "could not remove" not in text
-        assert "Delete it manually" not in text
+        assert text.startswith(t("bot.common.role_teacher"))
+        assert t("shared.input_not_removed") not in text
     finally:
         await driver.close()

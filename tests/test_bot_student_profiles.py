@@ -17,6 +17,7 @@ from backend.auth.models import (
     User,
 )
 from backend.auth.utils import create_access_token
+from i18n import plural, t
 from telegram.api import (
     BackendClient,
     StudentActionHistoryItem,
@@ -29,6 +30,31 @@ from tests.bot_support import BotDriver
 TEACHER_TELEGRAM_ID = 5_730_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
 OUTSIDER_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 10
+# Catalog prefix for the homework summary line, used where the value is not checked.
+HOMEWORK_PREFIX = (
+    t(
+        "bot.profiles.homework_line",
+        completed=0,
+        assigned=0,
+        incomplete=0,
+        by_student=0,
+        by_teacher=0,
+    ).split(":")[0]
+    + ":"
+)
+# Stable leading text of the removal preview and result; values vary per fixture.
+REMOVAL_HEADING = t(
+    "bot.profiles.impact_text",
+    one_off=0,
+    truncate=0,
+    series_delete=0,
+    cancellations=0,
+    uploads=0,
+    notifications=0,
+).splitlines()[0]
+REMOVAL_RESULT_PREFIX = t("bot.profiles.result_text", removed_at="", one_off=0).split(
+    ":"
+)[0]
 Forward = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
 
@@ -198,54 +224,73 @@ async def test_teacher_profile_removal_and_former_homework_flow(
     forged_student_action: str | None = None
     try:
         await teacher_driver.text("/start")
-        assert "Students" in _button_labels(teacher_driver)
-        forged_student_action = teacher_driver.callback_data("Students")
+        assert t("bot.home.students_button") in _button_labels(teacher_driver)
+        forged_student_action = teacher_driver.callback_data(
+            t("bot.home.students_button")
+        )
         initial_message_id = teacher_driver.session.last_message.message_id
         send_count = sum(
             call.__api_method__ == "sendMessage"
             for call in teacher_driver.session.calls
         )
 
-        await teacher_driver.click("Students")
+        await teacher_driver.click(t("bot.home.students_button"))
         assert teacher_driver.session.last_message.message_id == initial_message_id
-        assert "Page " not in teacher_driver.session.last_message.text
-        assert "Former students" not in _button_labels(teacher_driver)
+        assert (
+            t("shared.page_label", page=1, pages=1)
+            not in teacher_driver.session.last_message.text
+        )
+        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
         assert "Alice Learner" in _button_labels(teacher_driver)
         assert "• Alice Learner" in teacher_driver.session.last_message.text
-        assert "incomplete" not in teacher_driver.session.last_message.text
+        assert (
+            t("bot.homework.status_incomplete")
+            not in teacher_driver.session.last_message.text
+        )
         await teacher_driver.click("Alice Learner")
         detail = teacher_driver.session.last_message.text
-        assert "Username: No username" in detail
-        assert "Added: 2026-01-02 03:04 UTC" in detail
-        assert "Homework: 0/1 complete, 1 incomplete" in detail
-        assert "Last 10 actions" in detail
-        assert "Account profile updated" in detail
+        assert t("bot.profiles.username_line", username="No username") in detail
+        assert t("bot.profiles.added_line", date="2026-01-02 03:04 UTC") in detail
+        assert (
+            t(
+                "bot.profiles.homework_line",
+                completed=0,
+                assigned=1,
+                incomplete=1,
+                by_student=0,
+                by_teacher=0,
+            )
+            in detail
+        )
+        assert t("bot.profiles.actions_heading") in detail
+        assert t("bot.profiles.action.account_profile_updated") in detail
 
-        await teacher_driver.click("View homework")
+        await teacher_driver.click(t("bot.profiles.view_homework_button"))
         await teacher_driver.click(
             _button_with_prefix(teacher_driver, "Read the retained")
         )
-        assert "Mark complete" in _button_labels(teacher_driver)
-        assert "Delete assignment" in _button_labels(teacher_driver)
-        await teacher_driver.click("Back to list")
-        await teacher_driver.click("Back to profile")
+        assert t("bot.homework.mark_complete_button") in _button_labels(teacher_driver)
+        assert t("bot.homework.delete_assignment_button") in _button_labels(
+            teacher_driver
+        )
+        await teacher_driver.click(t("bot.homework.back_to_homework"))
+        await teacher_driver.click(t("bot.homework.back_to_profile_button"))
 
-        await teacher_driver.click("Remove student")
-        assert "Review student removal" in teacher_driver.session.last_message.text
-        await teacher_driver.click("Confirm removal")
-        assert "impact changed" in teacher_driver.session.last_message.text
+        await teacher_driver.click(t("bot.profiles.remove_student_button"))
+        assert REMOVAL_HEADING in teacher_driver.session.last_message.text
+        await teacher_driver.click(t("bot.profiles.confirm_removal_button"))
+        assert (
+            t("bot.profiles.impact_changed") in teacher_driver.session.last_message.text
+        )
         assert "Alice Learner" in teacher_driver.session.last_message.text
 
         await teacher_driver.click(_button_with_prefix(teacher_driver, "Alice Learner"))
-        await teacher_driver.click("Remove student")
-        await teacher_driver.click("Cancel")
+        await teacher_driver.click(t("bot.profiles.remove_student_button"))
+        await teacher_driver.click(t("bot.common.cancel"))
         assert "Alice Learner" in teacher_driver.session.last_message.text
-        await teacher_driver.click("Remove student")
-        await teacher_driver.click("Confirm removal")
-        assert (
-            "Student removed from this teacher"
-            in teacher_driver.session.last_message.text
-        )
+        await teacher_driver.click(t("bot.profiles.remove_student_button"))
+        await teacher_driver.click(t("bot.profiles.confirm_removal_button"))
+        assert REMOVAL_RESULT_PREFIX in teacher_driver.session.last_message.text
 
         await db_session.refresh(student)
         await db_session.refresh(relationship)
@@ -253,12 +298,12 @@ async def test_teacher_profile_removal_and_former_homework_flow(
         assert student.teacher_id is None
         assert relationship.removed_at is not None
 
-        assert _button_labels(teacher_driver) == ["Close"]
-        assert "Former students" not in _button_labels(teacher_driver)
-        await teacher_driver.click("Close")
-        await teacher_driver.click("Students")
-        assert "No students on this list." in teacher_driver.session.last_message.text
-        assert "Former students" not in _button_labels(teacher_driver)
+        assert _button_labels(teacher_driver) == [t("bot.profiles.close_button")]
+        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
+        await teacher_driver.click(t("bot.profiles.close_button"))
+        await teacher_driver.click(t("bot.home.students_button"))
+        assert t("bot.profiles.no_students") in teacher_driver.session.last_message.text
+        assert t("bot.profiles.former_list_title") not in _button_labels(teacher_driver)
         assert (
             sum(
                 call.__api_method__ == "sendMessage"
@@ -274,10 +319,10 @@ async def test_teacher_profile_removal_and_former_homework_flow(
     )
     try:
         await student_driver.text("/start")
-        assert "Students" not in _button_labels(student_driver)
+        assert t("bot.home.students_button") not in _button_labels(student_driver)
         assert forged_student_action is not None
         await student_driver.click(data=forged_student_action)
-        assert "Students" not in _button_labels(student_driver)
+        assert t("bot.home.students_button") not in _button_labels(student_driver)
     finally:
         await _close(student_driver, student_http)
 
@@ -317,18 +362,27 @@ async def test_teacher_student_profile_lists_paginate(
     )
     try:
         await driver.text("/start")
-        await driver.click("Students")
-        assert "Страница 1 из 2 · 21 student(s)" in driver.session.last_message.text
+        await driver.click(t("bot.home.students_button"))
+        assert (
+            f"{t('shared.page_label', page=1, pages=2)} {plural('bot.profiles.students_count', 21)}"
+            in driver.session.last_message.text
+        )
         assert _row_sizes(driver)[:20] == [1] * 20
-        await driver.click("Next")
-        assert "Страница 2 из 2 · 21 student(s)" in driver.session.last_message.text
+        await driver.click(t("shared.slot_next"))
+        assert (
+            f"{t('shared.page_label', page=2, pages=2)} {plural('bot.profiles.students_count', 21)}"
+            in driver.session.last_message.text
+        )
         assert any("Learner 20" in label for label in _button_labels(driver))
-        await driver.click("Previous")
-        assert "Страница 1 из 2 · 21 student(s)" in driver.session.last_message.text
+        await driver.click(t("shared.slot_previous"))
+        assert (
+            f"{t('shared.page_label', page=1, pages=2)} {plural('bot.profiles.students_count', 21)}"
+            in driver.session.last_message.text
+        )
         assert first_student.full_name in driver.session.last_message.text
         await driver.click(first_student.full_name)
-        assert "Homework:" not in driver.session.last_message.text
-        assert "View homework" not in _button_labels(driver)
+        assert HOMEWORK_PREFIX not in driver.session.last_message.text
+        assert t("bot.profiles.view_homework_button") not in _button_labels(driver)
     finally:
         await _close(driver, driver_http)
 
@@ -364,18 +418,18 @@ async def test_ambiguous_student_removal_retries_same_operation(
     )
     try:
         await driver.text("/start")
-        await driver.click("Students")
+        await driver.click(t("bot.home.students_button"))
         await driver.click(_button_with_prefix(driver, "Retry Learner"))
-        await driver.click("Remove student")
-        await driver.click("Confirm removal")
+        await driver.click(t("bot.profiles.remove_student_button"))
+        await driver.click(t("bot.profiles.confirm_removal_button"))
         assert (
             "результат удаления неизвестен" in driver.session.last_message.text.lower()
         )
-        assert "Retry same confirmation" in _button_labels(driver)
+        assert t("bot.profiles.retry_same_button") in _button_labels(driver)
         await db_session.refresh(student)
         assert student.teacher_id is None
-        await driver.click("Retry same confirmation")
-        assert "Student removed from this teacher" in driver.session.last_message.text
+        await driver.click(t("bot.profiles.retry_same_button"))
+        assert REMOVAL_RESULT_PREFIX in driver.session.last_message.text
         assert len(operation_keys) == 2
         assert operation_keys[0] == operation_keys[1]
         operation_count = await db_session.scalar(
@@ -412,17 +466,17 @@ async def test_profile_history_survives_restart_and_scopes_rejoin(
     )
     try:
         await driver.text("/start")
-        await driver.click("Students")
+        await driver.click(t("bot.home.students_button"))
         await driver.click(_button_with_prefix(driver, "Updated Learner"))
         detail = driver.session.last_message.text
-        assert "Account profile updated" in detail
-        assert "Added: 2026-01-02 03:04 UTC" in detail
-        await driver.click("Remove student")
-        await driver.click("Cancel")
+        assert t("bot.profiles.action.account_profile_updated") in detail
+        assert t("bot.profiles.added_line", date="2026-01-02 03:04 UTC") in detail
+        await driver.click(t("bot.profiles.remove_student_button"))
+        await driver.click(t("bot.common.cancel"))
         assert "Updated Learner" in driver.session.last_message.text
-        await driver.click("Remove student")
-        await driver.click("Confirm removal")
-        assert "Student removed from this teacher" in driver.session.last_message.text
+        await driver.click(t("bot.profiles.remove_student_button"))
+        await driver.click(t("bot.profiles.confirm_removal_button"))
+        assert REMOVAL_RESULT_PREFIX in driver.session.last_message.text
     finally:
         await _close(driver, driver_http)
 
@@ -539,21 +593,27 @@ async def test_profile_history_survives_restart_and_scopes_rejoin(
     )
     try:
         await old_teacher_restart.text("/start")
-        await old_teacher_restart.click("Students")
-        assert "Page " not in old_teacher_restart.session.last_message.text
-        assert "No students on this list." in (
+        await old_teacher_restart.click(t("bot.home.students_button"))
+        assert (
+            t("shared.page_label", page=1, pages=1)
+            not in old_teacher_restart.session.last_message.text
+        )
+        assert t("bot.profiles.no_students") in (
             old_teacher_restart.session.last_message.text
         )
 
         await new_teacher_restart.text("/start")
-        await new_teacher_restart.click("Students")
+        await new_teacher_restart.click(t("bot.home.students_button"))
         await new_teacher_restart.click(
             _button_with_prefix(new_teacher_restart, "Updated Learner")
         )
-        assert "Account profile updated" not in (
+        assert t("bot.profiles.action.account_profile_updated") not in (
             new_teacher_restart.session.last_message.text
         )
-        assert "Added: " in new_teacher_restart.session.last_message.text
+        assert (
+            t("bot.profiles.added_line", date="")
+            in new_teacher_restart.session.last_message.text
+        )
     finally:
         await _close(old_teacher_restart, old_http)
         await _close(new_teacher_restart, new_http)
@@ -615,16 +675,24 @@ def test_profile_detail_hides_empty_sections(
         else [],
     )
     text = _profile_detail_text(profile)
+    homework_line = t(
+        "bot.profiles.homework_line",
+        completed=0,
+        assigned=assigned,
+        incomplete=assigned,
+        by_student=0,
+        by_teacher=0,
+    )
 
-    assert ("Homework:" in text) is bool(assigned)
-    assert ("Last 10 actions" in text) is with_actions
+    assert (homework_line in text) is bool(assigned)
+    assert (t("bot.profiles.actions_heading") in text) is with_actions
     assert "No recorded actions" not in text
-    assert ("read-only" in text) is removed
+    assert (t("bot.profiles.former_read_only") in text) is removed
     assert "\n\n\n" not in text
     assert not text.endswith("\n")
     if not (assigned or with_actions or removed):
         assert text.splitlines() == [
             "<b>Alice</b>",
-            "Username: No username",
-            "Added: 2026-01-02 03:04 UTC",
+            t("bot.profiles.username_line", username="No username"),
+            t("bot.profiles.added_line", date="2026-01-02 03:04 UTC"),
         ]

@@ -18,6 +18,7 @@ from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
+from i18n import plural, t
 from telegram.api import (
     MAX_HOMEWORK_ATTACHMENT_BYTES,
     BackendClient,
@@ -30,6 +31,26 @@ from tests.bot_support import BotDriver, rendered_utf16_length
 TEACHER_TELEGRAM_ID = 5_700_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
 FORWARD = Callable[[httpx.Request], Awaitable[httpx.Response]]
+# Catalog text for the page indicator without its page numbers.
+PAGE_LABEL_PREFIX = t("shared.page_label", page=1, pages=2).split(" 1 ")[0]
+
+
+def _week_label(start: str, end: str) -> str:
+    return f"Неделя: {t('bot.homework.lesson_week_range', start=start, end=end)}"
+
+
+def _lesson_option(time: str, *, recurring: bool = False) -> str:
+    kind_key = (
+        "bot.homework.lesson_kind_recurrent"
+        if recurring
+        else "bot.homework.lesson_kind_one_off"
+    )
+    return t(
+        "bot.homework.lesson_option_label",
+        date="Вт, 5 нояб.",
+        time=time,
+        kind=t(kind_key),
+    )
 
 
 async def _seed(
@@ -107,7 +128,7 @@ async def _close_driver(driver: BotDriver, http: httpx.AsyncClient) -> None:
 
 
 async def _open_assignment(driver: BotDriver, student_label: str) -> None:
-    await driver.click("Homework")
+    await driver.click(t("bot.home.teacher_homework_button"))
     await driver.click(student_label)
 
 
@@ -141,19 +162,19 @@ async def test_teacher_publishes_text_file_and_mixed_assignments(
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Read chapter 3")
         assert "Read chapter 3" in driver.session.last_message.text
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         await _open_assignment(driver, "Alice Learner")
         await driver.document("worksheet.pdf", b"worksheet contents")
         assert "worksheet.pdf" in driver.session.last_message.text
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Complete the worksheet")
         await driver.document("page-one.pdf", b"page one", media_group_id="album-1")
         await driver.document("page-two.pdf", b"page two", media_group_id="album-1")
         assert "Complete the worksheet" in driver.session.last_message.text
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         assignments = await _student_assignments(api, student)
         assert len(assignments) == 3
@@ -198,10 +219,13 @@ async def test_homework_picker_is_teacher_only_and_paginated(
     )
     try:
         await driver.text("/start")
-        await driver.click("Homework")
-        assert "Страница 1 из 2 (21 students)" in driver.session.last_message.text
-        driver.callback_data("Next")
-        await driver.click("Next")
+        await driver.click(t("bot.home.teacher_homework_button"))
+        assert (
+            f"{t('shared.page_label', page=1, pages=2)} {plural('bot.homework.students_count', 21)}"
+            in driver.session.last_message.text
+        )
+        driver.callback_data(t("bot.homework.next_button"))
+        await driver.click(t("bot.homework.next_button"))
         student_choice = next(
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
@@ -210,13 +234,13 @@ async def test_homework_picker_is_teacher_only_and_paginated(
         )
         await driver.click(student_choice)
         assert "Student 19" in driver.session.last_message.text
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
 
         await student_driver.text("/start")
         markup = student_driver.session.last_message.reply_markup
         assert markup is not None
         assert any(
-            button.text == "Homework"
+            button.text == t("bot.home.student_homework_button")
             for row in markup.inline_keyboard
             for button in row
         )
@@ -271,21 +295,27 @@ async def test_assignment_can_link_exact_upcoming_lesson_occurrence(
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Prepare for the lesson")
-        await driver.click("Link or change lesson")
-        assert "Week: Пн, 4 нояб. – Вс, 10 нояб." in driver.session.last_message.text
-        assert "Timezone: UTC" in driver.session.last_message.text
-        assert "Options " not in driver.session.last_message.text
+        await driver.click(t("bot.homework.link_lesson_button"))
+        assert (
+            _week_label("Пн, 4 нояб.", "Вс, 10 нояб.")
+            in driver.session.last_message.text
+        )
+        assert (
+            t("bot.home.timezone_line", timezone="UTC")
+            in driver.session.last_message.text
+        )
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         lesson_choice = next(
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if "Вт, 5 нояб. 9:00 (event)" in button.text
+            if _lesson_option("9:00") in button.text
         )
         await driver.click(lesson_choice)
-        assert "Вт, 5 нояб. 9:00 (event)" in driver.session.last_message.text
+        assert _lesson_option("9:00") in driver.session.last_message.text
         assert "2030-11-05" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         assignments = await _student_assignments(api, student)
         assert len(assignments) == 1
@@ -316,15 +346,15 @@ async def test_assignment_can_link_exact_upcoming_lesson_occurrence(
 
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Review this recurring lesson")
-        await driver.click("Link or change lesson")
+        await driver.click(t("bot.homework.link_lesson_button"))
         recurring_choice = next(
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if "Вт, 5 нояб. 11:00 (recurrent event)" in button.text
+            if _lesson_option("11:00", recurring=True) in button.text
         )
         await driver.click(recurring_choice)
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         assignments = await _student_assignments(api, student)
         recurrent_assignment = next(
@@ -380,16 +410,27 @@ async def test_lesson_picker_fallback_week_label_and_week_navigation(
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
-        await driver.click("Link or change lesson")
-        assert "Week: Пн, 4 нояб. – Вс, 10 нояб." in driver.session.last_message.text
-        assert "No upcoming lessons" not in driver.session.last_message.text
+        await driver.click(t("bot.homework.link_lesson_button"))
+        assert (
+            _week_label("Пн, 4 нояб.", "Вс, 10 нояб.")
+            in driver.session.last_message.text
+        )
+        assert (
+            t("bot.homework.lesson_no_upcoming") not in driver.session.last_message.text
+        )
         assert "2030-11-" not in driver.session.last_message.text
-        assert "Options " not in driver.session.last_message.text
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
 
-        await driver.click("Later week")
-        assert "Week: Пн, 11 нояб. – Вс, 17 нояб." in driver.session.last_message.text
-        await driver.click("Earlier week")
-        assert "Week: Пн, 4 нояб. – Вс, 10 нояб." in driver.session.last_message.text
+        await driver.click(t("bot.homework.later_week_button"))
+        assert (
+            _week_label("Пн, 11 нояб.", "Вс, 17 нояб.")
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.homework.earlier_week_button"))
+        assert (
+            _week_label("Пн, 4 нояб.", "Вс, 10 нояб.")
+            in driver.session.last_message.text
+        )
     finally:
         await _close_driver(driver, http)
 
@@ -430,38 +471,44 @@ async def test_lesson_picker_option_pagination_stays_bounded_without_page_count(
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
-        await driver.click("Link or change lesson")
-        assert "Week: Пн, 4 нояб. – Вс, 10 нояб." in driver.session.last_message.text
-        assert "Options " not in driver.session.last_message.text
+        await driver.click(t("bot.homework.link_lesson_button"))
+        assert (
+            _week_label("Пн, 4 нояб.", "Вс, 10 нояб.")
+            in driver.session.last_message.text
+        )
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         option_labels = [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if button.text.endswith("(event)")
+            if button.text.endswith(f"({t('bot.homework.lesson_kind_one_off')})")
         ]
         assert len(option_labels) == 10
-        assert "Вт, 5 нояб. 8:00 (event)" in option_labels
+        assert _lesson_option("8:00") in option_labels
 
-        await driver.click("Next options")
+        await driver.click(t("bot.homework.next_options_button"))
         next_page_labels = [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if button.text.endswith("(event)")
+            if button.text.endswith(f"({t('bot.homework.lesson_kind_one_off')})")
         ]
-        assert next_page_labels == ["Вт, 5 нояб. 18:00 (event)"]
-        assert "Options " not in driver.session.last_message.text
+        assert next_page_labels == [_lesson_option("18:00")]
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
 
-        await driver.click("Previous options")
+        await driver.click(t("bot.homework.previous_options_button"))
         first_page_labels = [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if button.text.endswith("(event)")
+            if button.text.endswith(f"({t('bot.homework.lesson_kind_one_off')})")
         ]
         assert len(first_page_labels) == 10
         await driver.click(first_page_labels[0])
-        assert "Lesson: Вт, 5 нояб. 8:00 (event)" in driver.session.last_message.text
+        assert (
+            f"{t('bot.lessons.lesson_label')}: {_lesson_option('8:00')}"
+            in driver.session.last_message.text
+        )
     finally:
         await _close_driver(driver, http)
 
@@ -490,12 +537,15 @@ async def test_cancel_removes_staged_files_and_oversized_files_are_rejected(
             call.__api_method__ == "getFile" for call in driver.session.calls
         )
         await driver.document("sixth.pdf", b"exceeds count")
-        assert "at most 5 files" in driver.session.last_message.text
+        assert (
+            plural("bot.homework.attachments_limit", 5)
+            in driver.session.last_message.text
+        )
         assert (
             sum(call.__api_method__ == "getFile" for call in driver.session.calls)
             == get_file_count
         )
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
         staged_count = await db_session.scalar(
             select(func.count()).select_from(HomeworkAttachment)
         )
@@ -514,12 +564,15 @@ async def test_cancel_removes_staged_files_and_oversized_files_are_rejected(
             b"x",
             advertised_size=MAX_HOMEWORK_ATTACHMENT_BYTES + 1,
         )
-        assert "20 MiB" in driver.session.last_message.text
+        assert (
+            t("bot.homework.attachment_limit_exceeded")
+            in driver.session.last_message.text
+        )
         assert (
             sum(call.__api_method__ == "getFile" for call in driver.session.calls)
             == get_file_count
         )
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
         assert await _student_assignments(api, _students[0]) == []
     finally:
         await _close_driver(driver, http)
@@ -560,7 +613,7 @@ async def test_upload_failure_does_not_publish_assignment(
             )
             == 0
         )
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
     finally:
         await _close_driver(driver, http)
         app.dependency_overrides.pop(get_homework_settings, None)
@@ -610,12 +663,16 @@ async def test_unknown_upload_and_publish_retry_reuses_operation_keys(
         await _open_assignment(driver, "Alice Learner")
         await driver.document("retry.pdf", b"same bytes")
         assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
-        driver.callback_data("Retry upload: retry.pdf")
-        await driver.click("Retry upload: retry.pdf")
-        await driver.click("Publish assignment")
+        driver.callback_data(
+            t("bot.homework.retry_upload_button", pending_file_name="retry.pdf")
+        )
+        await driver.click(
+            t("bot.homework.retry_upload_button", pending_file_name="retry.pdf")
+        )
+        await driver.click(t("bot.homework.publish_assignment"))
         assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
-        driver.callback_data("Retry publish (same operation)")
-        await driver.click("Retry publish (same operation)")
+        driver.callback_data(t("bot.homework.publish_retry"))
+        await driver.click(t("bot.homework.publish_retry"))
 
         assignments = await _student_assignments(api, students[0])
         assert len(assignments) == 1
@@ -654,25 +711,41 @@ async def test_long_assignment_text_paginates_with_feedback_and_edit_in_place(
 
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert visible.count("Assignment text cannot be blank.") == 1
-        assert "Text (page 1 of 5):" in visible
+        assert visible.count(t("bot.homework.assignment_text_blank")) == 1
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.text_label"),
+                page=1,
+                total=5,
+            )
+            in visible
+        )
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
         assert (
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
             == send_count
         )
-        driver.callback_data("Next text")
+        driver.callback_data(t("bot.homework.next_text"))
 
-        await driver.click("Next text")
+        await driver.click(t("bot.homework.next_text"))
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Text (page 2 of 5):" in visible
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.text_label"),
+                page=2,
+                total=5,
+            )
+            in visible
+        )
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
 
-        assert driver.callback_data("Publish assignment")
-        assert "Review" not in [
+        assert driver.callback_data(t("bot.homework.publish_assignment"))
+        assert t("bot.homework.review_button") not in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
@@ -698,10 +771,10 @@ async def test_assignment_text_message_is_removed_and_compose_publishes_directly
     driver, http, api, _requests = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Homework")
-        assert "Page " not in driver.session.last_message.text
+        await driver.click(t("bot.home.teacher_homework_button"))
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         await driver.click("Alice Learner")
-        assert "Publish assignment" not in _labels(driver)
+        assert t("bot.homework.publish_assignment") not in _labels(driver)
 
         blank_message_id = driver.update_id + 1
         await driver.text("   ")
@@ -711,13 +784,15 @@ async def test_assignment_text_message_is_removed_and_compose_publishes_directly
         await driver.text("Read chapter 4")
         assert driver.deleted_message_ids()[-1] == text_message_id
         assert "Read chapter 4" in driver.session.last_message.text
-        assert "Review" not in _labels(driver)
-        assert "Publish assignment" in _labels(driver)
+        assert t("bot.homework.review_button") not in _labels(driver)
+        assert t("bot.homework.publish_assignment") in _labels(driver)
 
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
         assignments = await _student_assignments(api, students[0])
         assert [assignment.text for assignment in assignments] == ["Read chapter 4"]
-        assert "Homework assignment published." in driver.session.last_message.text
+        assert (
+            t("bot.homework.assignment_published") in driver.session.last_message.text
+        )
     finally:
         await _close_driver(driver, http)
 
@@ -737,7 +812,7 @@ async def test_assignment_text_delete_failure_warns_and_keeps_draft(
         text = driver.session.last_message.text
         assert "Ввод принят, но Telegram не смог удалить ваше сообщение" in text
         assert "Keep this draft" in text
-        assert "Publish assignment" in _labels(driver)
+        assert t("bot.homework.publish_assignment") in _labels(driver)
     finally:
         await _close_driver(driver, http)
 
@@ -768,8 +843,8 @@ async def test_publish_rejects_empty_and_oversized_drafts_without_an_api_call() 
     await homework_dialogs.publish_assignment(callback, None, empty)
     await homework_dialogs.publish_assignment(callback, None, oversized)
 
-    assert "Add assignment text or at least one file" in empty.dialog_data["error"]
-    assert "50 MiB" in oversized.dialog_data["error"]
+    assert t("bot.homework.assignment_needs_content") in empty.dialog_data["error"]
+    assert t("bot.homework.assignment_remove_files") in oversized.dialog_data["error"]
     assert not empty.dialog_data.get("submitting")
     assert not oversized.dialog_data.get("submitting")
 
@@ -801,12 +876,12 @@ async def test_unknown_publish_outcome_blocks_text_edits_on_compose(
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Original text")
-        await driver.click("Publish assignment")
-        assert "Retry publish (same operation)" in _labels(driver)
-        assert "Cancel" not in _labels(driver)
+        await driver.click(t("bot.homework.publish_assignment"))
+        assert t("bot.homework.publish_retry") in _labels(driver)
+        assert t("bot.common.cancel") not in _labels(driver)
 
         await driver.text("Replacement text")
-        assert "Retry the pending publish" in driver.session.last_message.text
+        assert t("bot.homework.publish_retry_first") in driver.session.last_message.text
         assert "Original text" in driver.session.last_message.text
         assert "Replacement text" not in driver.session.last_message.text
     finally:
@@ -825,31 +900,38 @@ async def test_publish_notice_is_formatted_once_and_cleared_by_later_flows(
         await driver.text("/start")
         await _open_assignment(driver, "Alice Learner")
         await driver.text("Published once")
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
 
         lines = driver.session.last_message.text.split("\n")
-        assert lines[0] == "TEACHER: Homework Teacher"
-        assert lines[1] == "Timezone: UTC"
-        assert lines[2] == "Daily digest (local): off"
+        assert lines[0] == f"{t('bot.common.role_teacher')}: Homework Teacher"
+        assert lines[1] == t("bot.home.timezone_line", timezone="UTC")
+        assert lines[2] == t("bot.home.digest_line", digest=t("bot.common.off"))
         assert lines[3] == ""
-        assert lines[4] == "Homework assignment published."
-        assert lines[5] == "Teacher code: t_HOMWRK"
-        assert driver.session.last_message.text.count("published") == 1
+        assert lines[4] == t("bot.homework.assignment_published")
+        assert lines[5] == t("bot.home.teacher_code", code="t_HOMWRK")
+        assert (
+            driver.session.last_message.text.count(
+                t("bot.homework.assignment_published")
+            )
+            == 1
+        )
 
-        await driver.click("Manage homework")
+        await driver.click(t("bot.home.manage_homework_button"))
         await driver.click("Alice Learner")
         await driver.click(
             next(label for label in _labels(driver) if "Published once" in label)
         )
-        await driver.click("Mark complete")
-        await driver.click("Back to list")
-        await driver.click("Close")
+        await driver.click(t("bot.homework.mark_complete_button"))
+        await driver.click(t("bot.homework.back_to_homework"))
+        await driver.click(t("bot.homework.close_button"))
 
         text = driver.session.last_message.text
-        assert "Homework assignment published." not in text
+        assert t("bot.homework.assignment_published") not in text
         assert text.startswith(
-            "TEACHER: Homework Teacher\nTimezone: UTC\nDaily digest (local): off\n"
-            "Teacher code: t_HOMWRK\n"
+            f"{t('bot.common.role_teacher')}: Homework Teacher\n"
+            f"{t('bot.home.timezone_line', timezone='UTC')}\n"
+            f"{t('bot.home.digest_line', digest=t('bot.common.off'))}\n"
+            f"{t('bot.home.teacher_code', code='t_HOMWRK')}\n"
         )
     finally:
         await _close_driver(driver, http)

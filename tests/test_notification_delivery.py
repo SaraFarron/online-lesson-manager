@@ -142,7 +142,9 @@ async def test_notification_service_fails_closed_when_not_configured(
     client: AsyncClient,
 ) -> None:
     previous_settings = app.dependency_overrides.get(get_notification_settings)
-    app.dependency_overrides[get_notification_settings] = lambda: NotificationConfig()
+    app.dependency_overrides[get_notification_settings] = lambda: NotificationConfig(
+        _env_file=None
+    )
     try:
         response = await client.get(f"{SERVICE_ROOT}/health")
     finally:

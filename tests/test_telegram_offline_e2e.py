@@ -14,6 +14,7 @@ from backend.auth.models import (
 from backend.events.models import Event
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
+from i18n import t
 from telegram.api import (
     BackendClient,
     BackendError,
@@ -154,6 +155,12 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         app.dependency_overrides, get_schedule_clock, lambda: SCHEDULE_NOW
     )
     _teacher, student, relationship = await _seed_teacher_student(db_session)
+    snapshot_line = t(
+        "bot.schedule.snapshot_status",
+        date=format_compact_schedule_date(SCHEDULE_DATE, reference_date=SCHEDULE_DATE),
+        time="12:00",
+        timezone="UTC",
+    )
     clock = _Clock()
     transport = _BackendTransport(client)
     teacher_driver, teacher_http, teacher_api = await _make_bot(
@@ -170,14 +177,18 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
     )
     try:
         await teacher_driver.text("/start")
-        teacher_stale_callback = teacher_driver.callback_data("Add lesson")
-        await teacher_driver.click("This week")
+        teacher_stale_callback = teacher_driver.callback_data(
+            t("bot.home.add_lesson_button")
+        )
+        await teacher_driver.click(t("bot.home.week_button"))
         live_teacher = teacher_driver.session.last_message.text
         assert "E2E Learner" in live_teacher
 
         await student_driver.text("/start")
-        student_stale_callback = student_driver.callback_data("Homework")
-        await student_driver.click("This week")
+        student_stale_callback = student_driver.callback_data(
+            t("bot.home.student_homework_button")
+        )
+        await student_driver.click(t("bot.home.week_button"))
         live_student = student_driver.session.last_message.text
         assert "E2E Learner" not in live_student
         assert "E2E Teacher" not in live_student
@@ -188,42 +199,55 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         transport.paths.clear()
 
         await teacher_driver.text("/start")
-        assert "previously cached" in teacher_driver.session.last_message.text.lower()
-        assert set(_button_labels(teacher_driver)) == {"Today", "This week"}
-        await teacher_driver.click("This week")
+        assert t("bot.home.offline_window", feedback="") in (
+            teacher_driver.session.last_message.text
+        )
+        assert set(_button_labels(teacher_driver)) == {
+            t("bot.home.today_button"),
+            t("bot.home.week_button"),
+        }
+        await teacher_driver.click(t("bot.home.week_button"))
         cached_teacher = teacher_driver.session.last_message.text
         assert "E2E Learner" in cached_teacher
-        assert "OFFLINE" in cached_teacher
-        assert "as of" in cached_teacher.lower()
+        assert t("bot.schedule.offline_title") in cached_teacher
+        assert snapshot_line in cached_teacher
         assert "12:00" in cached_teacher
-        assert "NOW" not in cached_teacher
+        assert t("bot.schedule.now") not in cached_teacher
         week_start = SCHEDULE_DATE - timedelta(days=SCHEDULE_DATE.weekday())
         expected_week = format_compact_schedule_date(
             week_start, reference_date=SCHEDULE_DATE
         )
-        assert f"Week starting {expected_week}" in cached_teacher
+        assert t("bot.schedule.week_title", date=expected_week) in cached_teacher
 
         await student_driver.text("/start")
-        assert "previously cached" in student_driver.session.last_message.text.lower()
-        assert set(_button_labels(student_driver)) == {"Today", "This week"}
-        await student_driver.click("This week")
+        assert t("bot.home.offline_window", feedback="") in (
+            student_driver.session.last_message.text
+        )
+        assert set(_button_labels(student_driver)) == {
+            t("bot.home.today_button"),
+            t("bot.home.week_button"),
+        }
+        await student_driver.click(t("bot.home.week_button"))
         cached_student = student_driver.session.last_message.text
         assert "E2E Learner" not in cached_student
         assert "E2E Teacher" not in cached_student
-        assert "OFFLINE" in cached_student
-        assert "as of" in cached_student.lower()
+        assert t("bot.schedule.offline_title") in cached_student
+        assert snapshot_line in cached_student
         assert "12:00" in cached_student
-        assert f"Week starting {expected_week}" in cached_student
+        assert t("bot.schedule.week_title", date=expected_week) in cached_student
 
         paths_before_stale_callbacks = list(transport.paths)
         await teacher_driver.click(data=teacher_stale_callback)
         await student_driver.click(data=student_stale_callback)
         assert transport.paths == paths_before_stale_callbacks
 
-        await teacher_driver.click("Back to home")
+        await teacher_driver.click(t("bot.schedule.home_button"))
         clock.value += 60 * 60
-        await teacher_driver.click("Today")
-        assert "no eligible cached" in teacher_driver.session.last_message.text.lower()
+        await teacher_driver.click(t("bot.home.today_button"))
+        assert (
+            t("bot.schedule.range_unavailable")
+            in teacher_driver.session.last_message.text
+        )
 
         transport.offline = False
         clock.value += 31
@@ -249,8 +273,10 @@ async def test_dispatcher_keeps_offline_schedule_scoped_and_invalidates_removed_
         assert student_api.offline_schedule_identity(STUDENT_TELEGRAM_ID) is None
         transport.offline = True
         await student_driver.text("/start")
-        assert "недоступ" in student_driver.session.last_message.text.lower()
-        assert "Today" not in student_driver.session.last_message.text
+        assert t("api.backend_unavailable") in student_driver.session.last_message.text
+        assert (
+            t("bot.home.today_button") not in student_driver.session.last_message.text
+        )
     finally:
         await _close(
             (teacher_driver, student_driver),
@@ -284,7 +310,7 @@ async def test_live_account_revalidation_replaces_timezone_and_role_identity(
 
     try:
         await driver.text("/start")
-        await driver.click("Today")
+        await driver.click(t("bot.home.today_button"))
         old_identity = api.offline_schedule_identity(TEACHER_TELEGRAM_ID)
         assert old_identity is not None
         assert old_identity.timezone == "UTC"
@@ -322,7 +348,7 @@ async def test_live_account_revalidation_replaces_timezone_and_role_identity(
         assert "ADMIN" in driver.session.last_message.text
         transport.offline = True
         await driver.text("/start")
-        assert "недоступ" in driver.session.last_message.text.lower()
-        assert "Today" not in driver.session.last_message.text
+        assert t("api.backend_unavailable") in driver.session.last_message.text
+        assert t("bot.home.today_button") not in driver.session.last_message.text
     finally:
         await _close((driver,), (http,))

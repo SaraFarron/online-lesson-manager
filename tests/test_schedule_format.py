@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import ValidationError
 
+from i18n import t
 from telegram.api import ScheduleDay, ScheduleItem, ScheduleResponse
 from telegram.dialogs.schedule.formatting import (
     MAX_LABEL_CODEPOINTS,
@@ -13,6 +14,22 @@ from telegram.dialogs.schedule.formatting import (
 )
 from telegram.dialogs.schedule.formatting import (
     format_schedule_pages as _format_schedule_pages,
+)
+
+LESSON = t("bot.schedule.event.lesson")
+BREAK = t("bot.schedule.event.break")
+AUTOMATIC_BREAK = t("bot.schedule.automatic_break")
+NOW = t("bot.schedule.now")
+NO_EVENTS = t("bot.schedule.no_events")
+OFFLINE_TITLE = t("bot.schedule.offline_title")
+DAY_TITLE = t("bot.schedule.day_title", date="Пн, 19 окт.")
+TIMEZONE_UTC = t("bot.schedule.timezone_line", timezone="UTC")
+UPDATED_LINE = t("bot.schedule.updated_line", date="Пн, 19 окт.", time="12:00")
+SNAPSHOT_LINE = t(
+    "bot.schedule.snapshot_status",
+    date="Пн, 19 окт.",
+    time="12:00",
+    timezone="America/Los_Angeles",
 )
 
 
@@ -116,14 +133,14 @@ def test_week_includes_all_empty_days_and_snapshot_context() -> None:
     plain = _visible_text(pages[0])
     assert "This week's schedule" not in plain
     assert plain.startswith("Пн, 19 окт.")
-    assert "Updated" not in plain
-    assert plain.count("No events") == 7
+    assert UPDATED_LINE not in plain
+    assert plain.count(NO_EVENTS) == 7
     weekdays = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     assert all(
         f"{weekdays[datetime(2026, 10, day).weekday()]}, {day} окт." in plain
         for day in range(19, 26)
     )
-    assert plain.endswith("Timezone: UTC")
+    assert plain.endswith(TIMEZONE_UTC)
     assert "Page " not in plain
 
 
@@ -166,21 +183,18 @@ def test_cached_schedule_shows_local_snapshot_context_without_live_now() -> None
     )
 
     for text in (teacher_text, student_text):
-        assert "OFFLINE — cached schedule" in text
-        assert "Schedule for Пн, 19 окт." in text
-        assert (
-            "Snapshot as of Пн, 19 окт. at 12:00 "
-            "(America/Los_Angeles); event statuses apply as of this time"
-        ) in text
+        assert OFFLINE_TITLE in text
+        assert DAY_TITLE in text
+        assert SNAPSHOT_LINE in text
         assert "Today's schedule" not in text
-        assert "NOW" not in text
+        assert NOW not in text
         assert "[PAST]" not in text
         assert "[ONGOING]" not in text
         assert "✅" in text
         assert "▶️" in text
         assert "⏳" in text
-    assert "Lesson — Student" in teacher_text
-    assert "Lesson — Student" not in student_text
+    assert f"{LESSON} — Student" in teacher_text
+    assert f"{LESSON} — Student" not in student_text
 
 
 def test_automatic_break_schedule_items_require_parent_reference() -> None:
@@ -252,9 +266,9 @@ def test_automatic_and_manual_breaks_have_distinct_read_only_labels() -> None:
 
     teacher_text = _visible_text(format_schedule_pages(response, "TEACHER")[0])
 
-    assert "9:00–10:00  Lesson — Student  ✅" in teacher_text
-    assert "10:00–10:05  Automatic break  ⏳" in teacher_text
-    assert "10:05–11:05  Break  ⏳" in teacher_text
+    assert f"9:00–10:00  {LESSON} — Student  ✅" in teacher_text
+    assert f"10:00–10:05  {AUTOMATIC_BREAK}  ⏳" in teacher_text
+    assert f"10:05–11:05  {BREAK}  ⏳" in teacher_text
 
 
 def test_automatic_break_local_times_disambiguate_dst_fold() -> None:
@@ -286,7 +300,7 @@ def test_automatic_break_local_times_disambiguate_dst_fold() -> None:
 
     assert "1:30 (первое вхождение)" in text
     assert "1:30 (второе вхождение)" in text
-    assert text.count("Automatic break") == 2
+    assert text.count(AUTOMATIC_BREAK) == 2
 
 
 def test_automatic_breaks_paginate_without_omitting_rows() -> None:
@@ -316,8 +330,8 @@ def test_automatic_breaks_paginate_without_omitting_rows() -> None:
 
     assert len(pages) > 1
     assert all(_utf16_length(page) <= MAX_MESSAGE_UTF16_UNITS for page in visible_pages)
-    assert all(page.endswith("Timezone: UTC") for page in visible_pages)
-    assert all_text.count("Automatic break") == 160
+    assert all(page.endswith(TIMEZONE_UTC) for page in visible_pages)
+    assert all_text.count(AUTOMATIC_BREAK) == 160
     assert "[UPCOMING]" not in all_text
     assert "(read-only)" not in all_text
     assert "Page " not in all_text
@@ -343,7 +357,7 @@ def test_teacher_names_are_html_escaped_but_student_labels_are_suppressed() -> N
     assert "A &lt;B &amp; C&gt;" in teacher_text
     assert "A <B & C>" not in teacher_text
     assert "A <B & C>" not in student_text
-    assert "Lesson" in _visible_text(student_text)
+    assert LESSON in _visible_text(student_text)
 
 
 def test_now_divider_is_only_on_current_date_and_between_status_groups() -> None:
@@ -389,11 +403,11 @@ def test_now_divider_is_only_on_current_date_and_between_status_groups() -> None
     text = "\n".join(format_schedule_pages(response, "TEACHER"))
     plain = _visible_text(text)
 
-    assert plain.count("NOW") == 1
-    assert plain.index("✅") < plain.index("NOW")
-    assert plain.index("NOW") < plain.index("▶️")
+    assert plain.count(NOW) == 1
+    assert plain.index("✅") < plain.index(NOW)
+    assert plain.index(NOW) < plain.index("▶️")
     assert plain.index("▶️") < plain.index("⏳")
-    assert plain.index("⏳") < plain.index("Automatic break")
+    assert plain.index("⏳") < plain.index(AUTOMATIC_BREAK)
 
 
 def test_current_empty_day_omits_now_and_timezone_footer() -> None:
@@ -404,11 +418,11 @@ def test_current_empty_day_omits_now_and_timezone_footer() -> None:
 
     text = _visible_text(format_schedule_pages(response, "STUDENT")[0])
 
-    assert "No events" in text
+    assert NO_EVENTS in text
     assert "Today's schedule" not in text
     assert "Пн, 19 окт." in text
-    assert "NOW" not in text
-    assert "Timezone:" not in text
+    assert NOW not in text
+    assert TIMEZONE_UTC not in text
 
 
 def test_repeated_hour_times_include_fold_label_without_zone_offset() -> None:
@@ -447,7 +461,7 @@ def test_repeated_hour_times_include_fold_label_without_zone_offset() -> None:
     )
     assert "1:30 (первое вхождение)" in cached_text
     assert "1:30 (второе вхождение)" in cached_text
-    assert "NOW" not in cached_text
+    assert NOW not in cached_text
 
 
 def test_cross_midnight_item_is_rendered_on_start_date_with_full_interval() -> None:
@@ -480,7 +494,7 @@ def test_cross_midnight_item_is_rendered_on_start_date_with_full_interval() -> N
     assert "Пн, 19 окт. 23:30–Вт, 20 окт. 1:30" in text
     assert text.count("Пн, 19 окт. 23:30–Вт, 20 окт. 1:30") == 1
     assert "Пн, 19 окт. 23:30–Вт, 20 окт. 1:30" in cached_text
-    assert "NOW" not in cached_text
+    assert NOW not in cached_text
 
 
 def test_cross_midnight_interval_includes_year_at_year_boundary() -> None:
@@ -536,21 +550,21 @@ def test_oversized_week_paginates_complete_rows_with_safe_labels_and_budget() ->
     assert all(
         _utf16_length(page) <= MAX_MESSAGE_UTF16_UNITS for page in cached_visible_pages
     )
-    assert all("OFFLINE — cached schedule" in page for page in cached_visible_pages)
+    assert all(OFFLINE_TITLE in page for page in cached_visible_pages)
     assert (
         sum(
-            line.count("Lesson — Student")
+            line.count(f"{LESSON} — Student")
             for page in cached_visible_pages
             for line in page.splitlines()
         )
         == 160
     )
-    assert all("NOW" not in page for page in cached_visible_pages)
-    assert all(page.endswith("Timezone: UTC") for page in visible_pages)
+    assert all(NOW not in page for page in cached_visible_pages)
+    assert all(page.endswith(TIMEZONE_UTC) for page in visible_pages)
     assert all("Page " not in page for page in visible_pages)
     assert (
         sum(
-            line.count("Lesson — Student")
+            line.count(f"{LESSON} — Student")
             for page in visible_pages
             for line in page.splitlines()
         )
@@ -567,7 +581,7 @@ def test_oversized_week_paginates_complete_rows_with_safe_labels_and_budget() ->
         .rsplit("  ⏳", maxsplit=1)[0]
     )
     assert len(rendered_label) == MAX_LABEL_CODEPOINTS
-    assert "\n".join(visible_pages).count("No events") == 6
+    assert "\n".join(visible_pages).count(NO_EVENTS) == 6
 
 
 def _stale_response() -> ScheduleResponse:
@@ -599,9 +613,9 @@ def test_footer_has_blank_line_and_updated_follows_timezone_only_when_stale() ->
         )[0]
     )
 
-    assert fresh.endswith("\n\nTimezone: UTC")
-    assert "Updated" not in fresh
-    assert stale.endswith("\n\nTimezone: UTC\nUpdated Пн, 19 окт. at 12:00")
+    assert fresh.endswith(f"\n\n{TIMEZONE_UTC}")
+    assert UPDATED_LINE not in fresh
+    assert stale.endswith(f"\n\n{TIMEZONE_UTC}\n{UPDATED_LINE}")
     assert not stale.startswith("\n")
     assert "schedule" not in stale.lower()
 
@@ -618,8 +632,8 @@ def test_empty_day_shows_updated_last_without_timezone_when_stale() -> None:
         )[0]
     )
 
-    assert text.endswith("No events\n\nUpdated Пн, 19 окт. at 12:00")
-    assert "Timezone:" not in text
+    assert text.endswith(f"{NO_EVENTS}\n\n{UPDATED_LINE}")
+    assert TIMEZONE_UTC not in text
 
 
 def test_cached_pages_keep_their_header_and_never_show_updated() -> None:
@@ -634,9 +648,9 @@ def test_cached_pages_keep_their_header_and_never_show_updated() -> None:
         )[0]
     )
 
-    assert text.startswith("OFFLINE — cached schedule\nSchedule for Пн, 19 окт.")
-    assert "Updated" not in text
-    assert text.endswith("\nTimezone: UTC")
+    assert text.startswith(f"{OFFLINE_TITLE}\n{DAY_TITLE}")
+    assert UPDATED_LINE not in text
+    assert text.endswith(f"\n{TIMEZONE_UTC}")
 
 
 @pytest.mark.parametrize("stale", [False, True])
@@ -664,8 +678,6 @@ def test_pagination_budget_holds_with_two_line_footer_and_emoji_markers(
 
     assert len(pages) > 1
     assert all(_utf16_length(page) <= MAX_MESSAGE_UTF16_UNITS for page in visible)
-    assert all("Timezone: UTC" in page for page in visible)
-    assert all(
-        page.endswith("Updated Пн, 19 окт. at 12:00") == stale for page in visible
-    )
-    assert sum(page.count("Lesson —") for page in visible) == 200
+    assert all(TIMEZONE_UTC in page for page in visible)
+    assert all(page.endswith(UPDATED_LINE) == stale for page in visible)
+    assert sum(page.count(f"{LESSON} —") for page in visible) == 200

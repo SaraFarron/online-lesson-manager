@@ -17,6 +17,7 @@ from backend.constants import EventType
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
+from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
@@ -170,17 +171,26 @@ def _student_event_button(driver: BotDriver) -> str:
     assert markup is not None
     for row in markup.inline_keyboard:
         for button in row:
-            if button.text.startswith(("One time · ", "Weekly · ")):
+            if button.text.startswith(
+                (
+                    f"{t('bot.lessons.recurrence_one_time')} · ",
+                    f"{t('bot.lessons.recurrence_weekly')} · ",
+                )
+            ):
                 return button.text
     raise AssertionError("No student event button")
 
 
 async def _open_list(driver: BotDriver, *, weekly: bool = False) -> None:
     await driver.text("/start")
-    await driver.click("Manage events")
-    prefix = "Weekly · " if weekly else "One time · "
+    await driver.click(t("bot.home.manage_events_button"))
+    prefix = (
+        f"{t('bot.lessons.recurrence_weekly')} · "
+        if weekly
+        else f"{t('bot.lessons.recurrence_one_time')} · "
+    )
     assert any(prefix in label for label in _button_labels(driver))
-    assert "Showing " not in driver.session.last_message.text
+    assert "Показано " not in driver.session.last_message.text
 
 
 def _button_labels(driver: BotDriver) -> list[str]:
@@ -214,41 +224,49 @@ async def test_teacher_edits_one_time_lesson_after_fresh_detail_read(
         await _open_list(driver)
         await driver.click(_event_button(driver))
         assert "Alice Learner" in driver.session.last_message.text
-        await driver.click("Edit lesson or series")
-        assert "Timezone:" not in driver.session.last_message.text
+        await driver.click(t("bot.lessons.edit_button"))
+        assert "Часовой пояс:" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
         date_message_id = driver.update_id + 1
         screen_message_id = driver.session.last_message.message_id
         await driver.text("03/11/2026")
         assert driver.deleted_message_ids()[-1] == date_message_id
         assert driver.session.last_message.message_id == screen_message_id
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         time_message_id = driver.update_id + 1
         await driver.text("11:00")
         assert driver.deleted_message_ids()[-1] == time_message_id
-        assert "Lesson time: 3 ноября" in driver.session.last_message.text
+        assert "3 ноября 11:00 - 12:00" in driver.session.last_message.text
         assert "11:00 - 12:00" in driver.session.last_message.text
-        assert "Duration: 1 час" in driver.session.last_message.text
+        assert ", 1 час" in driver.session.last_message.text
         assert "2026-11-03" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
-        assert "Timezone: UTC" in driver.session.last_message.text
-        assert "Autobreak after this lesson: 5 минут" in (
-            driver.session.last_message.text
-        )
-        await driver.click("Save change")
+        assert "Часовой пояс: UTC" in driver.session.last_message.text
+        assert t(
+            "bot.lessons.auto_break_set",
+            relation=t("bot.lessons.relation_this_lesson"),
+            duration="5 минут",
+        ) in (driver.session.last_message.text)
+        await driver.click(t("bot.lessons.save_change_button"))
 
         await db_session.refresh(event)
         assert event.start == datetime(2026, 11, 3, 11)
         assert event.end == datetime(2026, 11, 3, 12)
         assert event.post_break_minutes == 5
-        assert "11:00–12:00  Lesson — Alice Learner" in driver.session.last_message.text
+        assert (
+            f"11:00–12:00  {t('bot.schedule.event.lesson')} — Alice Learner"
+            in driver.session.last_message.text
+        )
         update = next(
             request
             for request in requests
             if request.method == "PUT" and request.url.path.endswith(str(event.id))
         )
         assert update.headers.get("if-match")
-        assert "11:00–12:00  Lesson — Alice Learner" in driver.session.last_message.text
+        assert (
+            f"11:00–12:00  {t('bot.schedule.event.lesson')} — Alice Learner"
+            in driver.session.last_message.text
+        )
     finally:
         await _close_bot(driver, http)
 
@@ -266,29 +284,31 @@ async def test_teacher_manages_open_ended_series_cutoff_without_forcing_a_date(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        assert "Series end (inclusive): No end" in driver.session.last_message.text
+        assert (
+            f"До: {t('bot.lessons.no_end_label')}" in driver.session.last_message.text
+        )
 
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("03/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("11:00")
-        assert "Last weekly lesson (inclusive): No end" in (
+        assert t("bot.lessons.review_last_weekly_no_end") in (
             driver.session.last_message.text
         )
-        await driver.click("Change series end")
-        await driver.click("Back")
-        assert "Last weekly lesson (inclusive): No end" in (
+        await driver.click(t("bot.lessons.change_series_end_button"))
+        await driver.click(t("bot.common.back"))
+        assert t("bot.lessons.review_last_weekly_no_end") in (
             driver.session.last_message.text
         )
-        await driver.click("Change series end")
+        await driver.click(t("bot.lessons.change_series_end_button"))
         await driver.text("30/11/2026")
         assert "30 ноября" in driver.session.last_message.text
-        await driver.click("Change series end")
-        await driver.click("Back")
-        assert "Last weekly lesson (inclusive): 30 ноября" in (
+        await driver.click(t("bot.lessons.change_series_end_button"))
+        await driver.click(t("bot.common.back"))
+        assert t("bot.lessons.review_last_weekly_date", date="30 ноября") in (
             driver.session.last_message.text
         )
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
 
         await db_session.refresh(series)
         assert series.start == datetime(2026, 11, 3, 11)
@@ -296,54 +316,54 @@ async def test_teacher_manages_open_ended_series_cutoff_without_forcing_a_date(
 
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        assert "Series end (inclusive): 30 ноября" in (driver.session.last_message.text)
-        await driver.click("Edit lesson or series")
+        assert "До: 30 ноября" in (driver.session.last_message.text)
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("04/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("12:00")
-        assert "Last weekly lesson (inclusive): 30 ноября" in (
+        assert t("bot.lessons.review_last_weekly_date", date="30 ноября") in (
             driver.session.last_message.text
         )
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
         await db_session.refresh(series)
         assert series.start == datetime(2026, 11, 4, 12)
         assert series.interval_end == datetime(2026, 12, 1)
 
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("05/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("13:00")
-        await driver.click("Back to event")
-        await driver.click("Change series end")
+        await driver.click(t("bot.lessons.back_to_event_button"))
+        await driver.click(t("bot.lessons.change_series_end_button"))
         await driver.text("30/11/2026")
         assert "4 ноября 12:00 - 13:00" in driver.session.last_message.text
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
         await db_session.refresh(series)
         assert series.start == datetime(2026, 11, 4, 12)
         assert series.interval_end == datetime(2026, 12, 1)
 
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Change series end")
-        await driver.click("Back")
-        assert "Last weekly lesson (inclusive): 30 ноября" in (
+        await driver.click(t("bot.lessons.change_series_end_button"))
+        await driver.click(t("bot.common.back"))
+        assert t("bot.lessons.review_last_weekly_date", date="30 ноября") in (
             driver.session.last_message.text
         )
-        await driver.click("Back to event")
-        assert "Series end (inclusive): 30 ноября" in (driver.session.last_message.text)
-        await driver.click("Back to list")
+        await driver.click(t("bot.lessons.back_to_event_button"))
+        assert "До: 30 ноября" in (driver.session.last_message.text)
+        await driver.click(t("bot.lessons.back_to_list_button"))
         await db_session.refresh(series)
         assert series.interval_end == datetime(2026, 12, 1)
 
         await driver.click(_event_button(driver))
-        await driver.click("Change series end")
-        await driver.click("No end")
-        assert "Last weekly lesson (inclusive): No end" in (
+        await driver.click(t("bot.lessons.change_series_end_button"))
+        await driver.click(t("bot.lessons.no_end_button"))
+        assert t("bot.lessons.review_last_weekly_no_end") in (
             driver.session.last_message.text
         )
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
         await db_session.refresh(series)
         assert series.interval_end is None
     finally:
@@ -375,11 +395,16 @@ async def test_student_management_lists_only_own_hidden_lesson(
     try:
         await _open_list(driver)
         assert "Alice Learner" not in _student_event_button(driver)
-        assert "hidden by vacation" in _student_event_button(driver)
-        assert "Personal lesson" not in driver.session.last_message.text
+        assert t("bot.lessons.hidden_by_vacation_label") in _student_event_button(
+            driver
+        )
+        assert t("bot.lessons.personal_subject") not in driver.session.last_message.text
         await driver.click(_student_event_button(driver))
-        assert "hidden by a vacation" in driver.session.last_message.text
-        assert driver.callback_data("Edit lesson or series")
+        assert (
+            t("bot.lessons.detail_hidden_by_vacation")
+            in driver.session.last_message.text
+        )
+        assert driver.callback_data(t("bot.lessons.edit_button"))
     finally:
         await _close_bot(driver, http)
 
@@ -397,43 +422,45 @@ async def test_student_can_move_and_cancel_own_occurrences_without_break_details
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_student_event_button(driver))
-        assert "Series end (inclusive): No end" in driver.session.last_message.text
-        await driver.click("Inspect occurrence")
+        assert (
+            f"До: {t('bot.lessons.no_end_label')}" in driver.session.last_message.text
+        )
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("01/11/2027")
         inspect_time_message_id = driver.update_id + 1
         await driver.text("10:00")
         assert driver.deleted_message_ids()[-1] == inspect_time_message_id
-        assert "(visible)" in driver.session.last_message.text
-        await driver.click("Clear occurrence selection")
+        assert t("bot.lessons.status_visible") in driver.session.last_message.text
+        await driver.click(t("bot.lessons.clear_occurrence_button"))
 
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         inspect_time_message_id = driver.update_id + 1
         await driver.text("10:00")
         assert driver.deleted_message_ids()[-1] == inspect_time_message_id
-        assert "break" not in driver.session.last_message.text.lower()
+        assert "перерыв" not in driver.session.last_message.text.lower()
 
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("16/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         move_time_message_id = driver.update_id + 1
         await driver.text("12:00")
         assert driver.deleted_message_ids()[-1] == move_time_message_id
-        assert "break" not in driver.session.last_message.text.lower()
-        await driver.click("Move occurrence")
-        assert "break" not in driver.session.last_message.text.lower()
+        assert "перерыв" not in driver.session.last_message.text.lower()
+        await driver.click(t("bot.lessons.move_occurrence_button"))
+        assert "перерыв" not in driver.session.last_message.text.lower()
         assert "<b>Пн, 16 нояб.</b>" in driver.session.last_message.text
 
         await _open_list(driver, weekly=True)
         await driver.click(_student_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("23/11/2026")
         await driver.text("10:00")
-        await driver.click("Cancel this occurrence")
-        assert "break" not in driver.session.last_message.text.lower()
-        await driver.click("Confirm")
+        await driver.click(t("bot.lessons.cancel_occurrence_button"))
+        assert "перерыв" not in driver.session.last_message.text.lower()
+        await driver.click(t("bot.lessons.confirm_button"))
 
-        assert "break" not in driver.session.last_message.text.lower()
+        assert "перерыв" not in driver.session.last_message.text.lower()
         cancellations = list(
             (
                 await db_session.scalars(
@@ -464,24 +491,26 @@ async def test_deleting_one_time_lesson_requires_confirmation(
     try:
         await _open_list(driver)
         await driver.click(_event_button(driver))
-        await driver.click("Delete lesson or series")
-        assert "Delete this one-time lesson?" in driver.session.last_message.text
-        assert "automatic break reservations will also be removed" in (
+        await driver.click(t("bot.lessons.delete_button"))
+        assert (
+            t("bot.lessons.confirm_delete_one_time") in driver.session.last_message.text
+        )
+        assert t("bot.lessons.confirm_delete_breaks_note") in (
             driver.session.last_message.text
         )
         assert await db_session.get(Event, event.id) is not None
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
         assert await db_session.get(Event, event.id) is not None
         assert not any(request.method == "DELETE" for request in requests)
 
-        await driver.click("Delete lesson or series")
-        await driver.click("Confirm")
+        await driver.click(t("bot.lessons.delete_button"))
+        await driver.click(t("bot.lessons.confirm_button"))
         remaining = await db_session.scalar(
             select(Event.id).where(Event.id == event.id)
         )
         assert remaining is None
         assert sum(request.method == "DELETE" for request in requests) == 1
-        assert "Lesson deleted." in driver.session.last_message.text
+        assert t("bot.lessons.notice_deleted") in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -506,14 +535,16 @@ async def test_deleting_weekly_series_removes_only_after_confirmation(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Delete lesson or series")
-        assert "entire weekly series" in driver.session.last_message.text
+        await driver.click(t("bot.lessons.delete_button"))
+        assert (
+            t("bot.lessons.confirm_delete_series") in driver.session.last_message.text
+        )
         assert await db_session.scalar(
             select(RecurrentEvent.id).where(RecurrentEvent.id == series.id)
         )
         assert not any(request.method == "DELETE" for request in requests)
 
-        await driver.click("Confirm")
+        await driver.click(t("bot.lessons.confirm_button"))
         remaining_series = await db_session.scalar(
             select(RecurrentEvent.id).where(RecurrentEvent.id == series.id)
         )
@@ -545,7 +576,7 @@ async def test_stale_list_selection_reloads_authoritative_detail(
         await driver.click(data=stale_callback)
 
         assert "Этот урок больше недоступен" in driver.session.last_message.text
-        assert "Edit lesson or series" not in [
+        assert t("bot.lessons.edit_button") not in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
@@ -572,31 +603,31 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
     driver, http, _ = await _make_bot(client, bot_service_key, _telegram_id(teacher))
     try:
         await _open_list(driver, weekly=True)
-        assert "cancelled" not in _event_button(driver)
+        assert t("bot.lessons.status_cancelled") not in _event_button(driver)
         await driver.click(_event_button(driver))
 
         cancelled_label = next(
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if button.text.startswith("Cancelled ·")
+            if button.text.startswith(t("bot.lessons.cancelled_item", when=""))
         )
         await driver.click(cancelled_label)
-        assert "cancelled)" in driver.session.last_message.text
-        assert "Cancel this occurrence" not in [
+        assert t("bot.lessons.status_cancelled") in driver.session.last_message.text
+        assert t("bot.lessons.cancel_occurrence_button") not in [
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
         ]
-        await driver.click("Clear occurrence selection")
+        await driver.click(t("bot.lessons.clear_occurrence_button"))
 
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         await driver.text("10:00")
-        assert "(visible)" in driver.session.last_message.text
-        await driver.click("Cancel this occurrence")
-        assert "Cancel only this weekly occurrence?" in driver.session.last_message.text
-        assert "automatic break reservation will also be removed" in (
+        assert t("bot.lessons.status_visible") in driver.session.last_message.text
+        await driver.click(t("bot.lessons.cancel_occurrence_button"))
+        assert "Отменить занятие " in driver.session.last_message.text
+        assert t("bot.lessons.confirm_cancel_break_removed") in (
             driver.session.last_message.text
         )
         assert (
@@ -613,7 +644,7 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
             )
             == 1
         )
-        await driver.click("Confirm")
+        await driver.click(t("bot.lessons.confirm_button"))
 
         await db_session.refresh(series)
         cancellations = list(
@@ -628,7 +659,10 @@ async def test_recurring_occurrence_cancel_preserves_series_and_other_occurrence
         assert series.interval == 7
         assert len(cancellations) == 2
         assert any(item.start == datetime(2026, 11, 16, 10) for item in cancellations)
-        assert "<b>Пн, 16 нояб.</b>\nNo events" in driver.session.last_message.text
+        assert (
+            f"<b>Пн, 16 нояб.</b>\n{t('bot.schedule.no_events')}"
+            in driver.session.last_message.text
+        )
     finally:
         await _close_bot(driver, http)
 
@@ -657,8 +691,8 @@ async def test_cancelled_occurrence_selector_is_paged(
         assert (
             "Cancelled occurrences 1–10 of 11" not in driver.session.last_message.text
         )
-        assert driver.callback_data("More cancellations ▶")
-        await driver.click("More cancellations ▶")
+        assert driver.callback_data(t("bot.lessons.next_cancellations_button"))
+        await driver.click(t("bot.lessons.next_cancellations_button"))
         assert (
             "Cancelled occurrences 11–11 of 11" not in driver.session.last_message.text
         )
@@ -666,12 +700,12 @@ async def test_cancelled_occurrence_selector_is_paged(
             button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
-            if button.text.startswith("Cancelled ·")
+            if button.text.startswith(t("bot.lessons.cancelled_item", when=""))
         )
         await driver.click(last_cancelled)
         assert "18 января" in driver.session.last_message.text
-        assert "Cancelled occurrences: 11" in driver.session.last_message.text
-        assert "(cancelled)" in driver.session.last_message.text
+        assert "Отменённые занятия: 11" in driver.session.last_message.text
+        assert t("bot.lessons.status_cancelled") in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -693,7 +727,7 @@ async def test_inspection_time_is_not_deleted_when_occurrence_read_fails(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_student_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         existing_deletions = driver.deleted_message_ids()
         time_message_id = driver.update_id + 1
@@ -720,21 +754,23 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         await driver.text("10:00")
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("17/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("12:00")
         assert "The original weekly occurrence will be cancelled" in (
             driver.session.last_message.text
         )
-        assert "Autobreak after replacement lesson: 5 минут" in (
-            driver.session.last_message.text
-        )
+        assert t(
+            "bot.lessons.auto_break_set",
+            relation=t("bot.lessons.relation_replacement_lesson"),
+            duration="5 минут",
+        ) in (driver.session.last_message.text)
         assert not list((await db_session.scalars(select(RecurrentCancels))).all())
-        await driver.click("Move occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
 
         cancellation = await db_session.scalar(
             select(RecurrentCancels).where(
@@ -752,7 +788,10 @@ async def test_recurring_occurrence_move_cancels_exact_source_and_creates_one_of
         )
         assert replacement is not None
         assert replacement.end == datetime(2026, 11, 17, 13)
-        assert "12:00–13:00  Lesson — Alice Learner" in driver.session.last_message.text
+        assert (
+            f"12:00–13:00  {t('bot.schedule.event.lesson')} — Alice Learner"
+            in driver.session.last_message.text
+        )
         assert (
             sum(
                 request.method == "POST"
@@ -785,9 +824,9 @@ async def test_series_edit_clears_cancellations_when_recurrence_changes(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("02/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("11:30")
         await driver.text("30/11/2026")
         assert "Changing recurrence" not in driver.session.last_message.text
@@ -795,7 +834,7 @@ async def test_series_edit_clears_cancellations_when_recurrence_changes(
         assert (
             len(list((await db_session.scalars(select(RecurrentCancels))).all())) == 1
         )
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
 
         await db_session.refresh(series)
         assert series.start == datetime(2026, 11, 2, 11, 30)
@@ -804,7 +843,10 @@ async def test_series_edit_clears_cancellations_when_recurrence_changes(
         assert series.recurrence_mode == "TEACHER_LOCAL"
         assert series.recurrence_timezone == "UTC"
         assert not list((await db_session.scalars(select(RecurrentCancels))).all())
-        assert "11:30–12:30  Lesson — Alice Learner" in driver.session.last_message.text
+        assert (
+            f"11:30–12:30  {t('bot.schedule.event.lesson')} — Alice Learner"
+            in driver.session.last_message.text
+        )
     finally:
         await _close_bot(driver, http)
 
@@ -823,24 +865,24 @@ async def test_stale_revision_requires_reload_before_edit_can_submit(
     try:
         await _open_list(driver)
         await driver.click(_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("03/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("11:00")
 
         event.start = datetime(2026, 11, 2, 10, 30)
         event.end = datetime(2026, 11, 2, 11, 30)
         await db_session.commit()
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
 
         assert "Обновите его перед редактированием" in driver.session.last_message.text
-        assert driver.callback_data("Reload event")
+        assert driver.callback_data(t("bot.lessons.reload_event_button"))
         assert not any(
-            button.text == "Save change"
+            button.text == t("bot.lessons.save_change_button")
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
         )
-        await driver.click("Reload event")
+        await driver.click(t("bot.lessons.reload_event_button"))
         assert "2 ноября" in driver.session.last_message.text
         assert event.start == datetime(2026, 11, 2, 10, 30)
         assert sum(request.method == "PUT" for request in requests) == 1
@@ -865,11 +907,11 @@ async def test_unknown_update_outcome_requires_reload_without_replay(
     try:
         await _open_list(driver)
         await driver.click(_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("03/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("11:00")
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
 
         unknown = (
             "Результат сохранения неизвестен. Перезагрузите последние данные перед "
@@ -879,11 +921,13 @@ async def test_unknown_update_outcome_requires_reload_without_replay(
             f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
-        assert driver.callback_data("Reload event")
+        assert driver.callback_data(t("bot.lessons.reload_event_button"))
         await db_session.refresh(event)
         assert event.start == datetime(2026, 11, 3, 11)
-        await driver.click("Reload event")
-        assert "no write was repeated" in driver.session.last_message.text
+        await driver.click(t("bot.lessons.reload_event_button"))
+        assert (
+            t("bot.lessons.warning_outcome_unknown") in driver.session.last_message.text
+        )
         assert "3 ноября" in driver.session.last_message.text
         assert sum(request.method == "PUT" for request in requests) == 1
     finally:
@@ -911,14 +955,14 @@ async def test_failed_occurrence_move_keeps_series_and_cancellation_unchanged(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         await driver.text("10:00")
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("17/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("12:00")
-        await driver.click("Move occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
 
         assert "Это время пересекается с другим событием." in (
             driver.session.last_message.text
@@ -957,14 +1001,14 @@ async def test_automatic_break_conflict_is_actionable_when_moving_occurrence(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         await driver.text("10:00")
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("16/11/2026")
-        await driver.click("Enter time manually")
+        await driver.click(t("bot.lessons.manual_time_button"))
         await driver.text("10:02")
-        await driver.click("Move occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
 
         assert (
             "Это время пересекается с автоматическим перерывом после урока. "
@@ -993,24 +1037,34 @@ async def test_unified_lesson_list_is_one_column_sorted_by_next_occurrence(
     try:
         await _open_list(driver)
         text = driver.session.last_message.text
-        assert "Oct 1 " not in text
+        assert "1 окт. " not in text
         markup = driver.session.last_message.reply_markup
         assert markup is not None
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert rows == [
-            ["One time · Alice Learner · 21 окт. в 10:00"],
-            ["Weekly · Alice Learner · Пн 10:00"],
-            ["One time · Alice Learner · 28 окт. в 10:00"],
-            ["Back"],
+            [
+                f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 21 окт. в 10:00"
+            ],
+            [f"{t('bot.lessons.recurrence_weekly')} · Alice Learner · Пн 10:00"],
+            [
+                f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 28 окт. в 10:00"
+            ],
+            [t("bot.common.back")],
         ]
 
-        await driver.click("Weekly · Alice Learner · Пн 10:00")
-        assert "Series end (inclusive): No end" in driver.session.last_message.text
-        assert "Edit lesson or series" in _button_labels(driver)
-        await driver.click("Back to list")
-        await driver.click("One time · Alice Learner · 28 окт. в 10:00")
+        await driver.click(
+            f"{t('bot.lessons.recurrence_weekly')} · Alice Learner · Пн 10:00"
+        )
+        assert (
+            f"До: {t('bot.lessons.no_end_label')}" in driver.session.last_message.text
+        )
+        assert t("bot.lessons.edit_button") in _button_labels(driver)
+        await driver.click(t("bot.lessons.back_to_list_button"))
+        await driver.click(
+            f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 28 окт. в 10:00"
+        )
         assert "First lesson:" in driver.session.last_message.text
-        assert "Series end" not in driver.session.last_message.text
+        assert "До:" not in driver.session.last_message.text
     finally:
         await _close_bot(driver, http)
 
@@ -1030,8 +1084,12 @@ async def test_teacher_list_labels_own_lessons_as_lesson(
         assert markup is not None
         rows = [[button.text for button in row] for row in markup.inline_keyboard]
         assert rows[:2] == [
-            ["One time · Lesson · 21 окт. в 10:00"],
-            ["One time · Alice Learner · 28 окт. в 10:00"],
+            [
+                f"{t('bot.lessons.recurrence_one_time')} · {t('bot.lessons.lesson_label')} · 21 окт. в 10:00"
+            ],
+            [
+                f"{t('bot.lessons.recurrence_one_time')} · Alice Learner · 28 окт. в 10:00"
+            ],
         ]
     finally:
         await _close_bot(driver, http)
@@ -1064,26 +1122,28 @@ async def test_edit_offers_free_times_including_the_lessons_own_time(
     try:
         await _open_list(driver)
         await driver.click(_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("02/11/2026")
-        assert "Choose the new lesson start time." in driver.session.last_message.text
+        assert (
+            t("bot.lessons.slot_choose_edit_prompt") in driver.session.last_message.text
+        )
         labels = _slot_labels(driver)
         assert "10:00" in labels and "09:00" in labels
         assert "11:00" not in labels and "12:00" not in labels
-        assert "Показать времена с шагом 5 мин" in _button_labels(driver)
+        assert t("shared.slot_toggle_5") in _button_labels(driver)
         query = _slot_queries(requests)[-1]
         assert query["exclude_event_id"] == str(event.id)
         assert query["subject_id"] == str(student.id)
         assert query["duration_minutes"] == "60"
         assert "exclude_occurrence_start" not in query
 
-        await driver.click("Enter time manually")
-        assert "Back to times" in _button_labels(driver)
-        await driver.click("Back to times")
+        await driver.click(t("bot.lessons.manual_time_button"))
+        assert t("bot.lessons.back_to_times_button") in _button_labels(driver)
+        await driver.click(t("bot.lessons.back_to_times_button"))
         assert "13:00" not in _slot_labels(driver)
         await driver.click("13:15")
         assert "13:15 - 14:15" in driver.session.last_message.text
-        await driver.click("Save change")
+        await driver.click(t("bot.lessons.save_change_button"))
         await db_session.refresh(event)
         assert event.start == datetime(2026, 11, 2, 13, 15)
     finally:
@@ -1104,13 +1164,13 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
     try:
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("16/11/2026")
         await driver.text("10:00")
         assert not _slot_queries(requests)
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("16/11/2026")
-        assert "Choose the replacement lesson start time." in (
+        assert t("bot.lessons.slot_choose_move_prompt") in (
             driver.session.last_message.text
         )
         assert "10:00" in _slot_labels(driver)
@@ -1119,7 +1179,7 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
         assert query["exclude_occurrence_start"] == "2026-11-16T10:00:00+00:00"
         await driver.click("Далее ▶")
         await driver.click("15:00")
-        await driver.click("Move occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
 
         replacement = await db_session.scalar(
             select(Event).where(Event.start == datetime(2026, 11, 16, 15))
@@ -1132,14 +1192,14 @@ async def test_move_offers_free_times_excluding_only_the_moved_occurrence(
 
         await _open_list(driver, weekly=True)
         await driver.click(_event_button(driver))
-        await driver.click("Inspect occurrence")
+        await driver.click(t("bot.lessons.inspect_occurrence_button"))
         await driver.text("23/11/2026")
         await driver.text("10:00")
-        await driver.click("Move this occurrence")
+        await driver.click(t("bot.lessons.move_occurrence_button"))
         await driver.text("16/11/2026")
         # The 16th is already cancelled and now holds the replacement lesson.
         assert "10:00" in _slot_labels(driver)
-        await driver.click("Change date")
+        await driver.click(t("bot.lessons.change_date_button"))
         await driver.text("30/11/2026")
         query = _slot_queries(requests)[-1]
         assert query["exclude_occurrence_start"] == "2026-11-23T10:00:00+00:00"
@@ -1162,7 +1222,7 @@ async def test_student_edit_slots_omit_subject_and_outage_can_retry(
     try:
         await _open_list(driver)
         await driver.click(_student_event_button(driver))
-        await driver.click("Edit lesson or series")
+        await driver.click(t("bot.lessons.edit_button"))
         await driver.text("03/11/2026")
         query = _slot_queries(requests)[-1]
         assert "subject_id" not in query

@@ -352,7 +352,7 @@ def parse_integer(value: str, minimum: int = 1, maximum: int = 2**31 - 1) -> int
 
 def digest_clock(value: int | None) -> str:
     if value is None:
-        return "off"
+        return t("bot.common.off")
     return f"{value // 60:02d}:{value % 60:02d}"
 
 

@@ -203,7 +203,7 @@ async def student_homework_data(
         "page": page_line(
             skip // ASSIGNMENT_PAGE_SIZE + 1,
             page_count(total, ASSIGNMENT_PAGE_SIZE),
-            plural("bot.homework.assignments_count", total, count=total),
+            plural("bot.homework.assignments_count", total),
         ),
         "has_previous": skip > 0,
         "has_next": skip + len(assignments) < total,
@@ -315,7 +315,7 @@ def _assignment_label(item: dict[str, Any]) -> str:
         "bot.homework.assignment_summary",
         text=escape(text),
         status=status,
-        files=plural("bot.homework.files_count", count, count=count),
+        files=plural("bot.homework.files_count", count),
     )
 
 
@@ -607,7 +607,6 @@ async def receive_solution_document(
         manager.dialog_data["error"] = plural(
             "bot.homework.attachments_limit",
             MAX_HOMEWORK_ATTACHMENTS,
-            count=MAX_HOMEWORK_ATTACHMENTS,
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return

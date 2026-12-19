@@ -15,6 +15,7 @@ from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkSubmission
 from backend.main import app
 from backend.notifications.models import TeacherBroadcast
+from i18n import t
 from telegram.api import (
     BackendClient,
     BackendContractError,
@@ -109,9 +110,9 @@ async def test_real_backend_login_restart_and_expired_token(
     driver = BotDriver(build_dispatcher(BackendClient(client, bot_service_key)))
     try:
         await driver.text("/start")
-        assert "TEACHER" in driver.session.last_message.text
+        assert f"{t('bot.common.role_teacher')}:" in driver.session.last_message.text
         assert "&lt;Teacher&gt;" in driver.session.last_message.text
-        assert "Teacher code:" in driver.session.last_message.text
+        assert t("bot.home.teacher_code", code="") in driver.session.last_message.text
     finally:
         await driver.close()
 
@@ -1001,8 +1002,11 @@ async def test_outage_screen_does_not_claim_login() -> None:
         driver = BotDriver(build_dispatcher(BackendClient(http, KEY)))
         try:
             await driver.text("/start")
-            assert "Бэкенд недоступен" in driver.session.last_message.text
-            assert "No offline account" in driver.session.last_message.text
+            assert t("api.backend_unavailable") in driver.session.last_message.text
+            assert (
+                t("bot.home.unavailable_window", feedback="")
+                in driver.session.last_message.text
+            )
         finally:
             await driver.close()
 

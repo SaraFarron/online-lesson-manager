@@ -11,6 +11,7 @@ from backend.constants import EventType
 from backend.events.models import Event
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
+from i18n import t
 from telegram.api import BackendClient, BackendUnavailable
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
@@ -113,35 +114,35 @@ async def _seed_accounts(
 
 
 async def _book_one_time(driver: BotDriver, student: str, start_time: str) -> None:
-    await driver.click("Add lesson")
-    await driver.click("Change assignee")
+    await driver.click(t("bot.home.add_lesson_button"))
+    await driver.click(t("bot.lessons.change_assignee_button"))
     await driver.click(student)
-    await driver.click("One time")
+    await driver.click(t("bot.lessons.once_button"))
     await driver.text(_LOCAL_DATE)
-    await driver.click("Enter time manually")
+    await driver.click(t("bot.lessons.manual_time_button"))
     await driver.text(start_time)
-    await driver.click("Create lesson")
-    await driver.click("Back to home")
+    await driver.click(t("bot.lessons.create_button"))
+    await driver.click(t("bot.lessons.home_button"))
 
 
 async def _create_student_vacation(driver: BotDriver) -> None:
-    await driver.click("Add vacation")
-    await driver.click("Change assignee")
+    await driver.click(t("bot.vacations.add_button"))
+    await driver.click(t("bot.vacations.change_assignee_button"))
     await driver.click("Alice Learner")
     await driver.text(_LOCAL_DATE)
     await driver.text(_LOCAL_DATE)
-    await driver.click("Save vacation")
+    await driver.click(t("bot.vacations.save_button"))
 
 
 async def _add_break(driver: BotDriver) -> None:
-    await driver.click("Add break")
-    await driver.click("One-time break")
+    await driver.click(t("bot.breaks.add_button"))
+    await driver.click(t("bot.breaks.once_button"))
     await driver.text(_LOCAL_DATE)
-    await driver.click("Enter time manually")
+    await driver.click(t("bot.breaks.manual_time_button"))
     await driver.text("09:30")
-    await driver.click("Enter time manually")
+    await driver.click(t("bot.breaks.manual_time_button"))
     await driver.text("12:30")
-    await driver.click("Save break")
+    await driver.click(t("bot.breaks.save_break_button"))
 
 
 def _items(schedule) -> list:
@@ -210,22 +211,22 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
         try:
             for driver in (teacher_bot, alice_bot, bob_bot, other_bot):
                 await driver.text("/start")
-            stale_settings = alice_bot.callback_data("Manage events")
+            stale_settings = alice_bot.callback_data(t("bot.home.manage_events_button"))
 
             await teacher_bot.text("/settings")
-            await teacher_bot.click("Account settings")
-            await teacher_bot.click("Change daily digest")
+            await teacher_bot.click(t("bot.settings.account_button"))
+            await teacher_bot.click(t("bot.settings.change_digest_button"))
             await teacher_bot.text("06:45")
-            await teacher_bot.click("Save account settings")
-            await teacher_bot.click("Teacher settings")
-            await teacher_bot.click("Between-lesson break")
+            await teacher_bot.click(t("bot.settings.save_account_button"))
+            await teacher_bot.click(t("bot.settings.teacher_button"))
+            await teacher_bot.click(t("bot.settings.field.between_lessons_break"))
             await teacher_bot.text("0")
-            await teacher_bot.click("Consecutive lesson limit")
+            await teacher_bot.click(t("bot.settings.field.max_consecutive_lessons"))
             await teacher_bot.text("2")
-            await teacher_bot.click("Lessons per day")
+            await teacher_bot.click(t("bot.settings.field.max_lessons_per_day"))
             await teacher_bot.text("2")
-            await teacher_bot.click("Save teacher settings")
-            await teacher_bot.click("Back to home")
+            await teacher_bot.click(t("bot.settings.save_teacher_button"))
+            await teacher_bot.click(t("bot.settings.home_button"))
 
             saved_teacher = await api.view(teacher_id, teacher_id)
             assert saved_teacher.account.notification_lessons_today == 405
@@ -254,10 +255,10 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 (bob.id, datetime(2030, 11, 4, 4), datetime(2030, 11, 4, 5)),
             ]
 
-            await teacher_bot.click("Add lesson")
-            await teacher_bot.click("Change assignee")
+            await teacher_bot.click(t("bot.home.add_lesson_button"))
+            await teacher_bot.click(t("bot.lessons.change_assignee_button"))
             await teacher_bot.click("Alice Learner")
-            await teacher_bot.click("One time")
+            await teacher_bot.click(t("bot.lessons.once_button"))
             # The limited day has no free slots, so the picker hides manual entry;
             # one simulated picker outage exposes it to exercise the backend rule.
             original_slots = api.read_available_start_times
@@ -268,9 +269,9 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
 
             monkeypatch.setattr(api, "read_available_start_times", unavailable_once)
             await teacher_bot.text(_LOCAL_DATE)
-            await teacher_bot.click("Enter time manually")
+            await teacher_bot.click(t("bot.lessons.manual_time_button"))
             await teacher_bot.text("12:00")
-            await teacher_bot.click("Create lesson")
+            await teacher_bot.click(t("bot.lessons.create_button"))
             assert "Дневной лимит уроков" in teacher_bot.session.last_message.text
             assert (
                 len(
@@ -287,23 +288,23 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 )
                 == 2
             )
-            await teacher_bot.click("Cancel")
+            await teacher_bot.click(t("bot.common.cancel"))
 
-            await teacher_bot.click("Today")
+            await teacher_bot.click(t("bot.home.today_button"))
             teacher_today = teacher_bot.session.last_message.text
             assert "Alice Learner" in teacher_today
             assert "Bob Learner" in teacher_today
             assert "Unrelated" not in teacher_today
-            await teacher_bot.click("Back to home")
+            await teacher_bot.click(t("bot.schedule.home_button"))
 
             for student_bot in (alice_bot, bob_bot):
-                await student_bot.click("Today")
+                await student_bot.click(t("bot.home.today_button"))
                 assert "Unrelated" not in student_bot.session.last_message.text
-                await student_bot.click("Back to home")
-            await other_bot.click("Today")
+                await student_bot.click(t("bot.schedule.home_button"))
+            await other_bot.click(t("bot.home.today_button"))
             assert "Unrelated Student" in other_bot.session.last_message.text
             assert "Alice Learner" not in other_bot.session.last_message.text
-            await other_bot.click("Back to home")
+            await other_bot.click(t("bot.schedule.home_button"))
 
             await teacher_bot.text("/vacations")
             await _create_student_vacation(teacher_bot)
@@ -341,8 +342,8 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 if "Alice Learner" in button.text
             )
             await teacher_bot.click(vacation_button)
-            await teacher_bot.click("Delete vacation")
-            await teacher_bot.click("Confirm delete")
+            await teacher_bot.click(t("bot.vacations.delete_button"))
+            await teacher_bot.click(t("bot.vacations.confirm_delete_button"))
             assert (
                 await db_session.scalar(select(Event.id).where(Event.id == vacation.id))
                 is None
@@ -355,11 +356,16 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 )
             )
             assert lessons[0].id in {item.source_id for item in alice_events}
-            await teacher_bot.click("Back to home")
+            await teacher_bot.click(t("bot.vacations.home_button"))
 
-            await teacher_bot.click("Breaks")
+            await teacher_bot.click(t("bot.home.breaks_button"))
             await _add_break(teacher_bot)
-            assert teacher_bot.session.last_message.text.count("One-time lesson") == 2
+            assert (
+                teacher_bot.session.last_message.text.count(
+                    t("bot.breaks.kind_one_time_lesson")
+                )
+                == 2
+            )
             lesson_ids = {lesson.id for lesson in lessons}
             stored_ids = set(
                 (
@@ -376,7 +382,7 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 )
                 == 1
             )
-            await teacher_bot.click("Cancel; make no changes")
+            await teacher_bot.click(t("bot.breaks.cancel_displace_button"))
             stored_ids = set(
                 (
                     await db_session.scalars(
@@ -385,10 +391,10 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 ).all()
             )
             assert stored_ids == lesson_ids
-            await teacher_bot.click("Cancel")
+            await teacher_bot.click(t("bot.common.cancel"))
 
             await _add_break(teacher_bot)
-            await teacher_bot.click("Confirm and displace lessons")
+            await teacher_bot.click(t("bot.breaks.confirm_displace_button"))
             remaining_ids = set(
                 (
                     await db_session.scalars(
@@ -426,7 +432,10 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                     )
                 )
                 assert schedule == []
-                assert "Breaks" not in student_bot.session.last_message.text
+                assert (
+                    t("bot.home.breaks_button")
+                    not in student_bot.session.last_message.text
+                )
             other_schedule = _items(
                 await api.read_schedule_day(
                     other_teacher_id,
@@ -446,7 +455,10 @@ async def test_teacher_two_students_and_unrelated_teacher_cross_flow(
                 user_id=alice_id,
             )
             await restarted_alice.text("/start")
-            assert "STUDENT" in restarted_alice.session.last_message.text
+            assert (
+                t("bot.common.role_student")
+                in restarted_alice.session.last_message.text
+            )
             request_count = len(requests)
             await restarted_alice.click(data=stale_settings)
             assert (

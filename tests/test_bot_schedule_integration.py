@@ -12,6 +12,7 @@ from backend.events.constants import RecurrenceMode
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
 from backend.main import app
 from backend.schedule.router import get_schedule_clock
+from i18n import t
 from telegram.api import BackendClient, ScheduleResponse
 from telegram.dialogs.schedule.formatting import (
     MAX_LABEL_CODEPOINTS,
@@ -20,6 +21,7 @@ from telegram.dialogs.schedule.formatting import (
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
 
+NEW_YORK_FOOTER = "\n\n" + t("bot.schedule.timezone_line", timezone="America/New_York")
 TEACHER_TG_ID = 5_100_000_000
 ALICE_TG_ID = 5_100_000_001
 BOB_TG_ID = 5_100_000_002
@@ -304,10 +306,10 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             engine = db_session.get_bind()
             event.listen(engine, "before_cursor_execute", record_statement)
             try:
-                await teacher_bot.click("Today")
+                await teacher_bot.click(t("bot.home.today_button"))
                 teacher_today = teacher_bot.session.last_message.text
                 assert "Пн, 19 окт." in teacher_today
-                assert "NOW" in teacher_today
+                assert t("bot.schedule.now") in teacher_today
                 assert "Alice Learner" in teacher_today
                 assert "Bob Learner" in teacher_today
                 assert "Unrelated" not in teacher_today
@@ -318,7 +320,7 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
                 )
                 statements.clear()
 
-                await teacher_bot.click("This week")
+                await teacher_bot.click(t("bot.home.week_button"))
                 teacher_week_text = teacher_bot.session.last_message.text
                 week_select_count = sum(
                     statement.lstrip().upper().startswith("SELECT")
@@ -336,15 +338,17 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             assert 0 < day_select_count <= 12
             assert 0 < week_select_count <= 12
             assert "This week's schedule" not in teacher_week_text
-            assert teacher_week_text.count("No events") == 4
+            assert teacher_week_text.count(t("bot.schedule.no_events")) == 4
             assert "Personal lesson" in teacher_week_text
-            assert "Break" in teacher_week_text
+            assert t("bot.schedule.event.break") in teacher_week_text
             assert "Alice Learner" in teacher_week_text
             assert "Bob Learner" in teacher_week_text
             assert "Unrelated Teacher" not in teacher_week_text
             assert "Unrelated Student" not in teacher_week_text
             assert teacher_week_text.count("Пн, 19 окт. 23:30–Вт, 20 окт. 1:30") == 1
-            assert teacher_week_text.index("NOW") < teacher_week_text.index("⏳")
+            assert teacher_week_text.index(
+                t("bot.schedule.now")
+            ) < teacher_week_text.index("⏳")
 
             teacher_token = api.tokens[TEACHER_TG_ID]
             teacher_response = await _raw_schedule(
@@ -436,7 +440,7 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             }
 
             requests.clear()
-            await alice_bot.click("Today")
+            await alice_bot.click(t("bot.home.today_button"))
             alice_text = alice_bot.session.last_message.text
             assert requests == [
                 ("GET", "/api/v1/auth/me"),
@@ -448,10 +452,12 @@ async def test_authorized_backend_results_match_teacher_and_student_bot_views(
             assert "Alice Learner" not in alice_text
             assert "Bob Learner" not in alice_text
             assert "Teacher Owner" not in alice_text
-            assert alice_text.index("NOW") < alice_text.index("19:00–20:00")
+            assert alice_text.index(t("bot.schedule.now")) < alice_text.index(
+                "19:00–20:00"
+            )
 
             requests.clear()
-            await bob_bot.click("Today")
+            await bob_bot.click(t("bot.home.today_button"))
             bob_text = bob_bot.session.last_message.text
             assert requests == [
                 ("GET", "/api/v1/auth/me"),
@@ -649,14 +655,14 @@ async def test_dst_week_and_long_schedule_pages_stay_complete_and_bounded(
             engine = db_session.get_bind()
             event.listen(engine, "before_cursor_execute", record_statement)
             try:
-                await driver.click("Today")
+                await driver.click(t("bot.home.today_button"))
             finally:
                 event.remove(engine, "before_cursor_execute", record_statement)
 
             initial_pages = [driver.session.last_message.text]
             while True:
                 try:
-                    next_page = driver.callback_data("Next ▶")
+                    next_page = driver.callback_data(t("bot.schedule.next_button"))
                 except AssertionError:
                     break
                 await driver.click(data=next_page)
@@ -675,17 +681,19 @@ async def test_dst_week_and_long_schedule_pages_stay_complete_and_bounded(
             visible_pages = [_VisibleText().text(page) for page in initial_pages]
             assert sum(page.count("Long <&> 😀") for page in visible_pages) == 123
             assert sum(page.count("✅") for page in visible_pages) == 1
-            assert visible_pages[0].index("✅") < visible_pages[0].index("NOW")
-            assert visible_pages[0].index("NOW") < visible_pages[0].index("⏳")
+            assert visible_pages[0].index("✅") < visible_pages[0].index(
+                t("bot.schedule.now")
+            )
+            assert visible_pages[0].index(t("bot.schedule.now")) < visible_pages[
+                0
+            ].index("⏳")
             assert "1:30 (первое вхождение)" in visible_pages[0]
             assert "1:30 (второе вхождение)" in visible_pages[0]
             assert all(
                 len(page.encode("utf-16-le")) // 2 <= MAX_MESSAGE_UTF16_UNITS
                 for page in visible_pages
             )
-            assert all(
-                "\n\nTimezone: America/New_York" in page for page in visible_pages
-            )
+            assert all(NEW_YORK_FOOTER in page for page in visible_pages)
             assert all("Page " not in page for page in visible_pages)
 
             row = next(
@@ -710,11 +718,11 @@ async def test_dst_week_and_long_schedule_pages_stay_complete_and_bounded(
             assert sum(not day.items for day in week_response.days) == 6
 
             requests.clear()
-            await driver.click("This week")
+            await driver.click(t("bot.home.week_button"))
             week_pages = [driver.session.last_message.text]
             while True:
                 try:
-                    next_page = driver.callback_data("Next ▶")
+                    next_page = driver.callback_data(t("bot.schedule.next_button"))
                 except AssertionError:
                     break
                 await driver.click(data=next_page)
@@ -727,12 +735,14 @@ async def test_dst_week_and_long_schedule_pages_stay_complete_and_bounded(
             week_text = [_VisibleText().text(page) for page in week_pages]
             assert sum(page.count("Long <&> 😀") for page in week_text) == 123
             assert sum(page.count("✅") for page in week_text) == 1
-            assert sum(page.count("No events") for page in week_text) == 6
+            assert (
+                sum(page.count(t("bot.schedule.no_events")) for page in week_text) == 6
+            )
             assert all(
                 len(page.encode("utf-16-le")) // 2 <= MAX_MESSAGE_UTF16_UNITS
                 for page in week_text
             )
-            assert all("\n\nTimezone: America/New_York" in page for page in week_text)
+            assert all(NEW_YORK_FOOTER in page for page in week_text)
             assert all("Page " not in page for page in week_text)
 
             sends = [

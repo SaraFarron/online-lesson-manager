@@ -1674,7 +1674,9 @@ def build_event_management_dialog() -> Dialog:
         ),
         Window(
             Format(
-                template("bot.lessons.review_window", "feedback", "review", "notice")
+                template(
+                    "bot.lessons.change_review_window", "feedback", "review", "notice"
+                )
             ),
             Button(
                 Format("{save_label}"),

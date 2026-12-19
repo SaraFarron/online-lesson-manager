@@ -17,6 +17,7 @@ from backend.auth.utils import create_access_token
 from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.main import app
+from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver, rendered_utf16_length
@@ -24,6 +25,25 @@ from tests.bot_support import BotDriver, rendered_utf16_length
 TEACHER_TELEGRAM_ID = 5_720_000_001
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
 OUTSIDER_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 10
+# Catalog page indicator without its page numbers.
+PAGE_LABEL_PREFIX = t("shared.page_label", page=1, pages=2).split(" 1 ")[0]
+
+
+def _page_heading(label_key: str, page: int) -> str:
+    """Return a paginated text heading up to its page number."""
+    return t(
+        "bot.homework.text_page_heading",
+        label=t(label_key),
+        page=page,
+        total=page,
+    ).split(" из ")[0]
+
+
+def _file_label(key: str, **params: object) -> str:
+    """Return a file button label without its size suffix."""
+    return t(key, size=0, **params).split(" (")[0]
+
+
 Forward = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
 
@@ -264,10 +284,10 @@ async def test_teacher_reviews_versions_downloads_completes_and_deletes(
     driver, http = await _make_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Manage homework")
-        assert "Page " not in driver.session.last_message.text
+        await driver.click(t("bot.home.manage_homework_button"))
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         await driver.click("Alice Learner")
-        assert "Page " not in driver.session.last_message.text
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
         assert _button_with_prefix(driver, "Review the essay")
         assignment_buttons = [
             button.text
@@ -277,57 +297,82 @@ async def test_teacher_reviews_versions_downloads_completes_and_deletes(
         assert all("Bob's work" not in label for label in assignment_buttons)
         assert all("Private other work" not in label for label in assignment_buttons)
         await driver.click(_button_with_prefix(driver, "Review the essay"))
-        assert "Version 2 (current)" in driver.session.last_message.text
+        assert (
+            t("bot.homework.version_current_label", version=2)
+            in driver.session.last_message.text
+        )
         assert "Revised draft" in driver.session.last_message.text
-        await driver.click("Version 1")
+        await driver.click(t("bot.homework.version_label", version=1))
         assert "First draft" in driver.session.last_message.text
 
         screen_id = driver.session.last_message.message_id
-        await driver.click(_button_with_prefix(driver, "Assignment: prompt.pdf"))
-        await driver.click("Version 1")
-        await driver.click(_button_with_prefix(driver, "Solution v1: draft.pdf"))
+        await driver.click(
+            _button_with_prefix(
+                driver, _file_label("bot.homework.assignment_file", name="prompt.pdf")
+            )
+        )
+        await driver.click(t("bot.homework.version_label", version=1))
+        await driver.click(
+            _button_with_prefix(
+                driver,
+                _file_label("bot.homework.solution_file", version=1, name="draft.pdf"),
+            )
+        )
         assert driver.session.sent_documents == [
             (TEACHER_TELEGRAM_ID, "prompt.pdf", b"prompt bytes"),
             (TEACHER_TELEGRAM_ID, "draft.pdf", b"draft bytes"),
         ]
         assert driver.session.last_message.message_id == screen_id
         driver.session.document_failure = "simulated document rejection"
-        await driver.click(_button_with_prefix(driver, "Assignment: prompt.pdf"))
-        assert "Telegram could not send this file" in driver.session.last_message.text
+        await driver.click(
+            _button_with_prefix(
+                driver, _file_label("bot.homework.assignment_file", name="prompt.pdf")
+            )
+        )
+        assert (
+            t("bot.homework.telegram_send_failed", error="")
+            in driver.session.last_message.text
+        )
         assert driver.session.last_message.message_id == screen_id
 
-        await driver.click("Back to list")
+        await driver.click(t("bot.homework.back_to_homework"))
         await driver.click(_button_with_prefix(driver, "Mark this complete"))
-        await driver.click("Mark complete")
-        assert "Marked complete by teacher" in driver.session.last_message.text
+        await driver.click(t("bot.homework.mark_complete_button"))
+        assert (
+            t("bot.homework.marked_complete_by_teacher")
+            in driver.session.last_message.text
+        )
         completed = await db_session.get(Homework, complete_id)
         assert completed is not None
         assert completed.status == "COMPLETE"
         assert completed.completion_source == "TEACHER"
 
-        await driver.click("Back to list")
-        await driver.click("Complete")
-        assert "COMPLETE" in driver.session.last_message.text
+        await driver.click(t("bot.homework.back_to_homework"))
+        await driver.click(t("bot.homework.filter_complete"))
+        assert t("bot.homework.filter_complete") in driver.session.last_message.text
         await driver.click(_button_with_prefix(driver, "Mark this complete"))
-        await driver.click("Delete assignment")
-        await driver.click("Cancel")
+        await driver.click(t("bot.homework.delete_assignment_button"))
+        await driver.click(t("bot.common.cancel"))
         assert (
             await db_session.scalar(
                 select(Homework.id).where(Homework.id == complete_id)
             )
             == complete_id
         )
-        await driver.click("Delete assignment")
-        await driver.click("Confirm delete")
+        await driver.click(t("bot.homework.delete_assignment_button"))
+        await driver.click(t("bot.homework.confirm_delete_button"))
         assert (
             await db_session.scalar(
                 select(Homework.id).where(Homework.id == complete_id)
             )
             is None
         )
-        assert "deleted" in driver.session.last_message.text.lower()
+        assert (
+            t("bot.homework.assignment_deleted_notice").lower()
+            in driver.session.last_message.text.lower()
+        )
 
-        await driver.click("Change student")
+        await driver.click(t("bot.homework.change_student_button"))
         await driver.click("Bob Learner")
         assert "Bob&#x27;s work" in _button_with_prefix(driver, "Bob&#x27;s work")
         assert all(
@@ -395,46 +440,62 @@ async def test_long_management_text_paginates_with_download_error_and_delete_con
     )
     try:
         await driver.text("/start")
-        await driver.click("Manage homework")
+        await driver.click(t("bot.home.manage_homework_button"))
         await driver.click("Alice Learner")
         await driver.click(_button_with_prefix(driver, "Read 🚀"))
-        assert "Assignment text (page 1 of" in driver.session.last_message.text
-        assert "Submission text (page 1 of" in driver.session.last_message.text
+        assert (
+            _page_heading("bot.homework.assignment_text_label", 1)
+            in driver.session.last_message.text
+        )
+        assert (
+            _page_heading("bot.homework.submission_text_label", 1)
+            in driver.session.last_message.text
+        )
         message_id = driver.session.last_message.message_id
 
-        await driver.click(_button_with_prefix(driver, "Assignment: worksheet.pdf"))
+        await driver.click(
+            _button_with_prefix(
+                driver,
+                _file_label("bot.homework.assignment_file", name="worksheet.pdf"),
+            )
+        )
 
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Assignment text (page 1 of" in visible
-        assert "Submission text (page 1 of" in visible
+        assert _page_heading("bot.homework.assignment_text_label", 1) in visible
+        assert _page_heading("bot.homework.submission_text_label", 1) in visible
         assert rendered_utf16_length(visible) <= 4096
         send_count = sum(
             call.__api_method__ == "sendMessage" for call in driver.session.calls
         )
 
-        await driver.click("Next assignment text")
+        await driver.click(t("bot.homework.next_assignment_text"))
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Assignment text (page 2 of" in visible
-        assert "Submission text (page 1 of" in visible
+        assert _page_heading("bot.homework.assignment_text_label", 2) in visible
+        assert _page_heading("bot.homework.submission_text_label", 1) in visible
         assert rendered_utf16_length(visible) <= 4096
-        await driver.click("Next submission text")
+        await driver.click(t("bot.homework.next_submission_text"))
         visible = driver.session.last_message.text
-        assert "Submission text (page 2 of" in visible
+        assert _page_heading("bot.homework.submission_text_label", 2) in visible
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
         assert (
             sum(call.__api_method__ == "sendMessage" for call in driver.session.calls)
             == send_count
         )
-        driver.callback_data(_button_with_prefix(driver, "Assignment: worksheet.pdf"))
+        driver.callback_data(
+            _button_with_prefix(
+                driver,
+                _file_label("bot.homework.assignment_file", name="worksheet.pdf"),
+            )
+        )
 
-        await driver.click("Delete assignment")
+        await driver.click(t("bot.homework.delete_assignment_button"))
         visible = driver.session.last_message.text
-        assert "Delete this assignment" in visible
-        assert "Assignment text (page 2 of" in visible
-        driver.callback_data("Confirm delete")
+        assert t("bot.homework.delete_warning") in visible
+        assert _page_heading("bot.homework.assignment_text_label", 2) in visible
+        driver.callback_data(t("bot.homework.confirm_delete_button"))
         assert rendered_utf16_length(visible) <= 4096
     finally:
         await _close(driver, http)
@@ -481,27 +542,27 @@ async def test_unknown_delete_outcome_uses_attention_until_status_is_confirmed(
     )
     try:
         await driver.text("/start")
-        await driver.click("Manage homework")
+        await driver.click(t("bot.home.manage_homework_button"))
         await driver.click("Alice Learner")
         await driver.click(_button_with_prefix(driver, "Delete status recovery"))
-        await driver.click("Delete assignment")
-        await driver.click("Confirm delete")
+        await driver.click(t("bot.homework.delete_assignment_button"))
+        await driver.click(t("bot.homework.confirm_delete_button"))
 
         visible = driver.session.last_message.text
         assert visible.startswith("<b>⚠️ Внимание</b>\n")
-        assert "Check the assignment status" in visible
-        assert "❌ Error" not in visible
-        driver.callback_data("Check status")
+        assert t("bot.homework.check_status_before_retry", error="") in visible
+        assert t("shared.feedback_error") not in visible
+        driver.callback_data(t("bot.homework.check_status_button"))
         assert delete_requests == 2
 
-        await driver.click("Check status")
+        await driver.click(t("bot.homework.check_status_button"))
         assert (
             await db_session.scalar(
                 select(Homework.id).where(Homework.id == assignment_id)
             )
             is None
         )
-        assert "Deletion was confirmed after refreshing" in (
+        assert t("bot.homework.deletion_confirmed") in (
             driver.session.last_message.text
         )
         assert "⚠️ Внимание" not in driver.session.last_message.text
@@ -544,24 +605,32 @@ async def test_teacher_reconciles_ambiguous_completion_and_delete(
     )
     try:
         await driver.text("/start")
-        await driver.click("Manage homework")
+        await driver.click(t("bot.home.manage_homework_button"))
         await driver.click("Alice Learner")
         await driver.click(_button_with_prefix(driver, "Ambiguous result"))
-        await driver.click("Mark complete")
-        assert "confirmed after reloading" in driver.session.last_message.text
-        assert "Marked complete by teacher" in driver.session.last_message.text
+        await driver.click(t("bot.homework.mark_complete_button"))
+        assert t("bot.homework.completion_confirmed_after_reload") in (
+            driver.session.last_message.text
+        )
+        assert (
+            t("bot.homework.marked_complete_by_teacher")
+            in driver.session.last_message.text
+        )
         completed = await db_session.get(Homework, assignment_id)
         assert completed is not None and completed.completion_source == "TEACHER"
 
-        await driver.click("Delete assignment")
-        await driver.click("Confirm delete")
+        await driver.click(t("bot.homework.delete_assignment_button"))
+        await driver.click(t("bot.homework.confirm_delete_button"))
         assert (
             await db_session.scalar(
                 select(Homework.id).where(Homework.id == assignment_id)
             )
             is None
         )
-        assert "confirmed after refreshing" in driver.session.last_message.text.lower()
+        assert (
+            t("bot.homework.deletion_confirmed").lower()
+            in driver.session.last_message.text.lower()
+        )
         assert lost_completion_response is False
         assert lost_delete_response is False
     finally:
@@ -582,16 +651,16 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
     teacher_driver, teacher_http = await _make_driver(client, bot_service_key)
     try:
         await teacher_driver.text("/start")
-        await teacher_driver.click("Homework")
+        await teacher_driver.click(t("bot.home.teacher_homework_button"))
         await teacher_driver.click("Alice Learner")
         await teacher_driver.text(assignment_text)
         await teacher_driver.document("chapter.pdf", b"chapter bytes")
-        await teacher_driver.click("Publish assignment")
+        await teacher_driver.click(t("bot.homework.publish_assignment"))
 
-        await teacher_driver.click("Homework")
+        await teacher_driver.click(t("bot.home.teacher_homework_button"))
         await teacher_driver.click("Bob Learner")
         await teacher_driver.text(manual_text)
-        await teacher_driver.click("Publish assignment")
+        await teacher_driver.click(t("bot.homework.publish_assignment"))
     finally:
         await _close(teacher_driver, teacher_http)
 
@@ -600,7 +669,7 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
     )
     try:
         await alice_driver.text("/start")
-        await alice_driver.click("Homework")
+        await alice_driver.click(t("bot.home.student_homework_button"))
         await alice_driver.click(_button_with_prefix(alice_driver, assignment_text))
         screen_id = alice_driver.session.last_message.message_id
         await alice_driver.click(_button_with_prefix(alice_driver, "chapter.pdf"))
@@ -608,12 +677,15 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
             (STUDENT_TELEGRAM_ID, "chapter.pdf", b"chapter bytes")
         ]
         assert alice_driver.session.last_message.message_id == screen_id
-        await alice_driver.click("Submit solution")
+        await alice_driver.click(t("bot.homework.submit_solution"))
         await alice_driver.text("My answer")
         await alice_driver.document("answer.txt", b"answer bytes")
-        await alice_driver.click("Review")
-        await alice_driver.click("Finish submission")
-        assert "completed the assignment" in alice_driver.session.last_message.text
+        await alice_driver.click(t("bot.homework.review_button"))
+        await alice_driver.click(t("bot.homework.submit_finish"))
+        assert (
+            t("bot.homework.student_completed_by_submission")
+            in alice_driver.session.last_message.text
+        )
     finally:
         await _close(alice_driver, alice_http)
 
@@ -622,11 +694,11 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
     )
     try:
         await restarted_alice.text("/start")
-        await restarted_alice.click("Homework")
+        await restarted_alice.click(t("bot.home.student_homework_button"))
         await restarted_alice.click(
             _button_with_prefix(restarted_alice, assignment_text)
         )
-        assert "Completed by your submission" in (
+        assert t("bot.homework.student_completed_by_submission") in (
             restarted_alice.session.last_message.text
         )
     finally:
@@ -637,7 +709,7 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
     )
     try:
         await bob_driver.text("/start")
-        await bob_driver.click("Homework")
+        await bob_driver.click(t("bot.home.student_homework_button"))
         labels = [
             button.text
             for row in bob_driver.session.last_message.reply_markup.inline_keyboard
@@ -653,7 +725,7 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
     )
     try:
         await outsider_driver.text("/start")
-        await outsider_driver.click("Manage homework")
+        await outsider_driver.click(t("bot.home.manage_homework_button"))
         labels = [
             button.text
             for row in outsider_driver.session.last_message.reply_markup.inline_keyboard
@@ -684,7 +756,7 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
             request.url.path == "/api/v1/telegram/session" for request in requests
         )
         teacher_api.tokens[TEACHER_TELEGRAM_ID] = "expired-token"
-        await restarted_teacher.click("Manage homework")
+        await restarted_teacher.click(t("bot.home.manage_homework_button"))
         sessions_after_retry = sum(
             request.url.path == "/api/v1/telegram/session" for request in requests
         )
@@ -695,7 +767,10 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
         )
         assert "My answer" in restarted_teacher.session.last_message.text
         await restarted_teacher.click(
-            _button_with_prefix(restarted_teacher, "Solution v1: answer.txt")
+            _button_with_prefix(
+                restarted_teacher,
+                _file_label("bot.homework.solution_file", version=1, name="answer.txt"),
+            )
         )
         assert restarted_teacher.session.sent_documents[-1] == (
             TEACHER_TELEGRAM_ID,
@@ -703,25 +778,25 @@ async def test_homework_survives_bot_restarts_and_scopes_every_role(
             b"answer bytes",
         )
 
-        await restarted_teacher.click("Back to list")
-        await restarted_teacher.click("Change student")
+        await restarted_teacher.click(t("bot.homework.back_to_homework"))
+        await restarted_teacher.click(t("bot.homework.change_student_button"))
         await restarted_teacher.click("Bob Learner")
         await restarted_teacher.click(
             _button_with_prefix(restarted_teacher, manual_text)
         )
-        await restarted_teacher.click("Mark complete")
+        await restarted_teacher.click(t("bot.homework.mark_complete_button"))
         manual_assignment = await db_session.scalar(
             select(Homework).where(Homework.text == manual_text)
         )
         assert manual_assignment is not None
         assert manual_assignment.status == "COMPLETE"
         assert manual_assignment.completion_source == "TEACHER"
-        await restarted_teacher.click("Back to list")
+        await restarted_teacher.click(t("bot.homework.back_to_homework"))
         await restarted_teacher.click(
             _button_with_prefix(restarted_teacher, manual_text)
         )
-        await restarted_teacher.click("Delete assignment")
-        await restarted_teacher.click("Confirm delete")
+        await restarted_teacher.click(t("bot.homework.delete_assignment_button"))
+        await restarted_teacher.click(t("bot.homework.confirm_delete_button"))
         assert (
             await db_session.scalar(
                 select(Homework.id).where(Homework.text == manual_text)
@@ -812,16 +887,18 @@ async def test_teacher_upload_recovers_from_interrupted_and_unavailable_storage(
     )
     try:
         await driver.text("/start")
-        await driver.click("Homework")
+        await driver.click(t("bot.home.teacher_homework_button"))
         await driver.click("Alice Learner")
         await driver.document("interrupted.pdf", b"recoverable bytes")
         assert (
             "результат сохранения домашнего задания неизвестен"
             in driver.session.last_message.text.lower()
         )
-        await driver.click("Retry upload: interrupted.pdf")
+        await driver.click(
+            t("bot.homework.retry_upload_button", pending_file_name="interrupted.pdf")
+        )
         await driver.text("Interrupted upload recovery")
-        await driver.click("Publish assignment")
+        await driver.click(t("bot.homework.publish_assignment"))
         assignment = await db_session.scalar(
             select(Homework).where(Homework.text == "Interrupted upload recovery")
         )
@@ -840,10 +917,12 @@ async def test_teacher_upload_recovers_from_interrupted_and_unavailable_storage(
         app.dependency_overrides[get_homework_settings] = lambda: HomeworkConfig(
             STORAGE_PATH=blocked_root
         )
-        await driver.click("Homework")
+        await driver.click(t("bot.home.teacher_homework_button"))
         await driver.click("Alice Learner")
         await driver.document("unavailable.pdf", b"must not persist")
-        driver.callback_data("Retry upload: unavailable.pdf")
+        driver.callback_data(
+            t("bot.homework.retry_upload_button", pending_file_name="unavailable.pdf")
+        )
         assert await db_session.scalar(select(func.count()).select_from(Homework)) == 1
         assert (
             await db_session.scalar(
@@ -854,8 +933,10 @@ async def test_teacher_upload_recovers_from_interrupted_and_unavailable_storage(
         app.dependency_overrides[get_homework_settings] = lambda: HomeworkConfig(
             STORAGE_PATH=storage_path
         )
-        await driver.click("Retry upload: unavailable.pdf")
-        await driver.click("Cancel")
+        await driver.click(
+            t("bot.homework.retry_upload_button", pending_file_name="unavailable.pdf")
+        )
+        await driver.click(t("bot.common.cancel"))
         assert await db_session.scalar(select(func.count()).select_from(Homework)) == 1
         assert (
             await db_session.scalar(

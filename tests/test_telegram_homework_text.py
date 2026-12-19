@@ -2,6 +2,7 @@ from html import unescape
 
 import pytest
 
+from i18n import t
 from telegram.dialogs.homework.text import (
     MAX_HOMEWORK_TEXT_PAGE_UNITS,
     homework_text_page,
@@ -24,7 +25,12 @@ def test_homework_text_pages_preserve_escaped_unicode_without_splitting_emoji() 
         index += 1
 
     assert len(pages) > 1
-    assert pages[0].heading == f"Assignment text (page 1 of {len(pages)}):\n"
+    assert pages[0].heading == t(
+        "bot.homework.text_page_heading",
+        label="Assignment text",
+        page=1,
+        total=len(pages),
+    )
     assert not pages[0].has_previous
     assert not pages[-1].has_next
     assert all(

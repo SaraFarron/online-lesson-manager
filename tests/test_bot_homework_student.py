@@ -16,11 +16,15 @@ from backend.auth.utils import create_access_token
 from backend.homework.config import HomeworkConfig, get_homework_settings
 from backend.homework.models import Homework, HomeworkAttachment, HomeworkSubmission
 from backend.main import app
+from i18n import plural, t
 from telegram.api import MAX_HOMEWORK_ATTACHMENT_BYTES, BackendClient
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver, rendered_utf16_length
 
 TEACHER_TELEGRAM_ID = 5_710_000_001
+# Catalog page indicator without its page numbers.
+PAGE_LABEL_PREFIX = t("shared.page_label", page=1, pages=2).split(" 1 ")[0]
+VERSION_WORD = t("bot.homework.version_label", version=1).split()[0].lower()
 STUDENT_TELEGRAM_ID = TEACHER_TELEGRAM_ID + 1
 Forward = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
@@ -145,7 +149,7 @@ def _button_with_prefix(driver: BotDriver, prefix: str) -> str:
 
 
 async def _open_assignment(driver: BotDriver, assignment_text: str) -> None:
-    await driver.click("Homework")
+    await driver.click(t("bot.home.student_homework_button"))
     await driver.click(_button_with_prefix(driver, assignment_text))
 
 
@@ -168,21 +172,36 @@ async def test_student_downloads_material_and_finishes_then_resubmits(
     driver, http, _api, _requests = await _make_student_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Homework")
+        await driver.click(t("bot.home.student_homework_button"))
         assert "Read chapter 3" in _button_with_prefix(driver, "Read chapter 3")
         await driver.click(_button_with_prefix(driver, "Read chapter 3"))
-        assert "Incomplete" in driver.session.last_message.text
-        assert "worksheet.pdf" in _button_with_prefix(driver, "Download worksheet.pdf")
+        assert t("bot.homework.student_incomplete") in driver.session.last_message.text
+        assert "worksheet.pdf" in _button_with_prefix(
+            driver,
+            t("bot.homework.material_download", name="worksheet.pdf", size=0).split(
+                " ("
+            )[0],
+        )
 
         active_message_id = driver.session.last_message.message_id
-        await driver.click(_button_with_prefix(driver, "Download worksheet.pdf"))
+        await driver.click(
+            _button_with_prefix(
+                driver,
+                t("bot.homework.material_download", name="worksheet.pdf", size=0).split(
+                    " ("
+                )[0],
+            )
+        )
         assert driver.session.sent_documents == [
             (STUDENT_TELEGRAM_ID, "worksheet.pdf", b"assignment material bytes")
         ]
         assert driver.session.last_message.message_id == active_message_id
-        assert "Sent worksheet.pdf" in driver.session.last_message.text
+        assert (
+            t("bot.homework.material_sent", name="worksheet.pdf")
+            in driver.session.last_message.text
+        )
 
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         answer_message_id = driver.update_id + 1
         await driver.text("My answer")
         assert driver.deleted_message_ids()[-1] == answer_message_id
@@ -190,13 +209,19 @@ async def test_student_downloads_material_and_finishes_then_resubmits(
         document_message_id = driver.update_id + 1
         await driver.document("solution.pdf", b"solution attachment bytes")
         assert document_message_id not in driver.deleted_message_ids()
-        await driver.click("Review")
+        await driver.click(t("bot.homework.review_button"))
         assert "My answer" in driver.session.last_message.text
         assert "solution.pdf" in driver.session.last_message.text
-        finish_callback = driver.callback_data("Finish submission")
+        finish_callback = driver.callback_data(t("bot.homework.submit_finish"))
         await driver.click(data=finish_callback)
-        assert "version 1" in driver.session.last_message.text
-        assert "completed the assignment" in driver.session.last_message.text
+        assert (
+            t("bot.homework.solution_saved_completed", version=1)
+            in driver.session.last_message.text
+        )
+        assert (
+            t("bot.homework.student_completed_by_submission")
+            in driver.session.last_message.text
+        )
 
         homework = await db_session.get(Homework, assignment_id)
         assert homework is not None
@@ -221,7 +246,7 @@ async def test_student_downloads_material_and_finishes_then_resubmits(
             b"solution attachment bytes"
         )
 
-        duplicate_callback = driver.callback_data("Back to homework")
+        duplicate_callback = driver.callback_data(t("bot.homework.back_to_homework"))
         await driver.click(data=finish_callback)
         assert (
             await db_session.scalar(
@@ -231,12 +256,18 @@ async def test_student_downloads_material_and_finishes_then_resubmits(
             )
             == 1
         )
-        await driver.click("Submit another version")
+        await driver.click(t("bot.homework.submit_another"))
         await driver.text("Updated answer")
-        await driver.click("Review")
-        await driver.click("Finish submission")
-        assert "version 2" in driver.session.last_message.text
-        assert "stays complete" in driver.session.last_message.text
+        await driver.click(t("bot.homework.review_button"))
+        await driver.click(t("bot.homework.submit_finish"))
+        assert (
+            t("bot.homework.solution_saved", version=2)
+            in driver.session.last_message.text
+        )
+        assert (
+            t("bot.homework.student_completed_by_submission")
+            in driver.session.last_message.text
+        )
         await driver.click(data=duplicate_callback)
         versions = list(
             await db_session.scalars(
@@ -282,25 +313,63 @@ async def test_long_assignment_and_solution_text_paginate_with_feedback(
     )
     try:
         await driver.text("/start")
-        await driver.click("Homework")
+        await driver.click(t("bot.home.student_homework_button"))
         await driver.click(_button_with_prefix(driver, "Read: "))
-        assert "Assignment text (page 1 of 8):" in driver.session.last_message.text
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.assignment_text_label"),
+                page=1,
+                total=8,
+            )
+            in driver.session.last_message.text
+        )
         message_id = driver.session.last_message.message_id
 
-        await driver.click(_button_with_prefix(driver, "Download worksheet.pdf"))
+        await driver.click(
+            _button_with_prefix(
+                driver,
+                t("bot.homework.material_download", name="worksheet.pdf", size=0).split(
+                    " ("
+                )[0],
+            )
+        )
 
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Assignment text (page 1 of 8):" in visible
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.assignment_text_label"),
+                page=1,
+                total=8,
+            )
+            in visible
+        )
         assert rendered_utf16_length(visible) <= 4096
-        driver.callback_data(_button_with_prefix(driver, "Download worksheet.pdf"))
+        driver.callback_data(
+            _button_with_prefix(
+                driver,
+                t("bot.homework.material_download", name="worksheet.pdf", size=0).split(
+                    " ("
+                )[0],
+            )
+        )
         send_count = sum(
             call.__api_method__ == "sendMessage" for call in driver.session.calls
         )
-        await driver.click("Next assignment text")
+        await driver.click(t("bot.homework.next_assignment_text"))
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Assignment text (page 2 of 8):" in visible
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.assignment_text_label"),
+                page=2,
+                total=8,
+            )
+            in visible
+        )
         assert rendered_utf16_length(visible) <= 4096
         assert driver.session.last_message.message_id == message_id
         assert (
@@ -309,22 +378,65 @@ async def test_long_assignment_and_solution_text_paginate_with_feedback(
         )
         assert driver.session.sent_documents == []
 
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         await driver.text("🚀" * 3000)
         for index in range(5):
             await driver.document(f"{'🚀' * 120}-{index}.pdf", b"tiny file")
         await driver.text(" ")
         visible = driver.session.last_message.text
         assert visible.startswith("<b>❌ Ошибка</b>\n")
-        assert "Text (page 1 of 8):" in visible
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.text_label"),
+                page=1,
+                total=8,
+            )
+            in visible
+        )
         assert rendered_utf16_length(visible) <= 4096
-        await driver.click("Next text")
-        assert "Text (page 2 of 8):" in driver.session.last_message.text
-        await driver.click("Review")
+        await driver.click(t("bot.homework.next_text"))
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.text_label"),
+                page=2,
+                total=8,
+            )
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.homework.review_button"))
         visible = driver.session.last_message.text
-        assert "Review solution for this assignment" in visible
-        assert "Assignment text (page 2 of 8):" in visible
-        assert "Text (page 2 of 8):" in visible
+        assert (
+            t(
+                "bot.homework.review_window",
+                feedback="",
+                assignment_text_heading="",
+                assignment_text="",
+                text_heading="",
+                text="",
+                attachment_summary="",
+            ).splitlines()[0]
+            in visible
+        )
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.assignment_text_label"),
+                page=2,
+                total=8,
+            )
+            in visible
+        )
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.homework.text_label"),
+                page=2,
+                total=8,
+            )
+            in visible
+        )
         assert "❌ Error" not in visible
         assert rendered_utf16_length(visible) <= 4096
     finally:
@@ -366,10 +478,12 @@ async def test_unknown_student_upload_keeps_pending_file_for_same_operation_retr
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         await driver.document("retry.pdf", b"original bytes")
         assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
-        driver.callback_data("Retry upload: retry.pdf")
+        driver.callback_data(
+            t("bot.homework.retry_upload_button", pending_file_name="retry.pdf")
+        )
 
         await driver.document("replacement.pdf", b"must not replace pending file")
 
@@ -377,10 +491,14 @@ async def test_unknown_student_upload_keeps_pending_file_for_same_operation_retr
         assert visible.startswith("<b>❌ Ошибка</b>\n")
         assert "⚠️ Внимание" in visible
         assert "replacement.pdf" not in visible
-        driver.callback_data("Retry upload: retry.pdf")
+        driver.callback_data(
+            t("bot.homework.retry_upload_button", pending_file_name="retry.pdf")
+        )
         assert len(upload_keys) == 1
 
-        await driver.click("Retry upload: retry.pdf")
+        await driver.click(
+            t("bot.homework.retry_upload_button", pending_file_name="retry.pdf")
+        )
         assert upload_keys[0] == upload_keys[1]
         assert "retry.pdf" in driver.session.last_message.text
         assert "⚠️ Внимание" not in driver.session.last_message.text
@@ -423,18 +541,23 @@ async def test_unknown_submission_retries_same_operation_without_duplicate_versi
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         await driver.text("My answer")
-        await driver.click("Review")
-        await driver.click("Finish submission")
+        await driver.click(t("bot.homework.review_button"))
+        await driver.click(t("bot.homework.submit_finish"))
         assert driver.session.last_message.text.startswith("<b>⚠️ Внимание</b>\n")
         assert "результат сохранения домашнего задания неизвестен" in (
             driver.session.last_message.text.lower()
         )
         assert "❌ Error" not in driver.session.last_message.text
-        assert "Retry Finish" in _button_with_prefix(driver, "Retry Finish")
-        await driver.click("Retry Finish (same operation)")
-        assert "version 1" in driver.session.last_message.text
+        assert t("bot.homework.submit_retry_finish") in _button_with_prefix(
+            driver, t("bot.homework.submit_retry_finish")
+        )
+        await driver.click(t("bot.homework.submit_retry_finish"))
+        assert (
+            t("bot.homework.solution_saved_completed", version=1)
+            in driver.session.last_message.text
+        )
         assert "⚠️ Внимание" not in driver.session.last_message.text
         assert len(submission_requests) == 2
         assert submission_requests[0] == submission_requests[1]
@@ -463,7 +586,7 @@ async def test_stale_deleted_assignment_does_not_report_completion(
     driver, http, _api, _requests = await _make_student_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Homework")
+        await driver.click(t("bot.home.student_homework_button"))
         stale_selection = driver.callback_data(
             _button_with_prefix(driver, "Read chapter 3")
         )
@@ -473,8 +596,8 @@ async def test_stale_deleted_assignment_does_not_report_completion(
         )
         assert deleted.status_code == 204
         await driver.click(data=stale_selection)
-        assert "no longer available" in driver.session.last_message.text
-        assert "version" not in driver.session.last_message.text.lower()
+        assert t("bot.homework.assignment_deleted") in driver.session.last_message.text
+        assert VERSION_WORD not in driver.session.last_message.text.lower()
         assert all(
             not button.text.startswith("Read chapter 3")
             for row in driver.session.last_message.reply_markup.inline_keyboard
@@ -510,9 +633,13 @@ async def test_teacher_completed_assignment_blocks_student_submission(
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        assert "Marked complete by your teacher" in driver.session.last_message.text
+        assert (
+            t("bot.homework.student_completed_by_teacher")
+            in driver.session.last_message.text
+        )
         assert all(
-            "Submit" not in button.text
+            t("bot.homework.submit_solution") not in button.text
+            and t("bot.homework.submit_another") not in button.text
             for row in driver.session.last_message.reply_markup.inline_keyboard
             for button in row
         )
@@ -550,15 +677,24 @@ async def test_student_assignment_list_paginates_and_filters_status(
     driver, http, _api, _requests = await _make_student_driver(client, bot_service_key)
     try:
         await driver.text("/start")
-        await driver.click("Homework")
-        assert "Страница 1 из 2 (21 assignments)" in driver.session.last_message.text
-        await driver.click("Next")
-        assert "Страница 2 из 2 (21 assignments)" in driver.session.last_message.text
-        await driver.click("Complete")
-        assert "Page " not in driver.session.last_message.text
-        assert "complete" in _button_with_prefix(driver, "Assignment").lower()
-        await driver.click("Incomplete")
-        assert "Page " not in driver.session.last_message.text
+        await driver.click(t("bot.home.student_homework_button"))
+        assert (
+            f"{t('shared.page_label', page=1, pages=2)} {plural('bot.homework.assignments_count', 21)}"
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.homework.next_button"))
+        assert (
+            f"{t('shared.page_label', page=2, pages=2)} {plural('bot.homework.assignments_count', 21)}"
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.homework.filter_complete"))
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
+        assert (
+            t("bot.homework.status_complete")
+            in _button_with_prefix(driver, "Assignment").lower()
+        )
+        await driver.click(t("bot.homework.filter_incomplete"))
+        assert PAGE_LABEL_PREFIX not in driver.session.last_message.text
     finally:
         await _close_driver(driver, http)
 
@@ -574,7 +710,7 @@ async def test_oversized_solution_is_rejected_before_telegram_download(
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         get_file_calls = sum(
             call.__api_method__ == "getFile" for call in driver.session.calls
         )
@@ -583,7 +719,10 @@ async def test_oversized_solution_is_rejected_before_telegram_download(
             b"x",
             advertised_size=MAX_HOMEWORK_ATTACHMENT_BYTES + 1,
         )
-        assert "20 MiB" in driver.session.last_message.text
+        assert (
+            t("bot.homework.attachment_limit_exceeded")
+            in driver.session.last_message.text
+        )
         assert (
             sum(call.__api_method__ == "getFile" for call in driver.session.calls)
             == get_file_calls
@@ -615,9 +754,9 @@ async def test_cancelled_solution_cleans_staged_file_without_completing_assignme
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         await driver.document("draft.pdf", b"discard this solution")
-        await driver.click("Cancel")
+        await driver.click(t("bot.common.cancel"))
         assert "Read chapter 3" in driver.session.last_message.text
         assert (
             await db_session.scalar(
@@ -655,9 +794,9 @@ async def test_submission_rejected_if_teacher_completes_draft_assignment(
     try:
         await driver.text("/start")
         await _open_assignment(driver, "Read chapter 3")
-        await driver.click("Submit solution")
+        await driver.click(t("bot.homework.submit_solution"))
         await driver.text("A draft answer")
-        await driver.click("Review")
+        await driver.click(t("bot.homework.review_button"))
         completed = await client.post(
             f"/api/v1/homework/assignments/{assignment_id}/complete",
             headers=_auth(teacher),
@@ -665,10 +804,12 @@ async def test_submission_rejected_if_teacher_completes_draft_assignment(
         )
         assert completed.status_code == 200, completed.text
 
-        await driver.click("Finish submission")
+        await driver.click(t("bot.homework.submit_finish"))
         assert "A draft answer" in driver.session.last_message.text
-        assert "version" not in driver.session.last_message.text.lower()
-        assert "Finish submission" in _button_with_prefix(driver, "Finish submission")
+        assert VERSION_WORD not in driver.session.last_message.text.lower()
+        assert t("bot.homework.submit_finish") in _button_with_prefix(
+            driver, t("bot.homework.submit_finish")
+        )
         homework = await db_session.get(Homework, assignment_id)
         assert homework is not None
         assert homework.status == "COMPLETE"
@@ -709,10 +850,19 @@ async def test_student_homework_backend_failure_can_be_retried(
     )
     try:
         await driver.text("/start")
-        await driver.click("Homework")
+        await driver.click(t("bot.home.student_homework_button"))
         assert "Бэкенд недоступен" in driver.session.last_message.text
-        await driver.click("Retry")
-        assert "Your homework" in driver.session.last_message.text
+        await driver.click(t("bot.homework.retry_button"))
+        assert (
+            t(
+                "bot.homework.assignments_window",
+                feedback="",
+                status_filter=t("bot.homework.filter_all"),
+                page="",
+                notice="",
+            ).splitlines()[0]
+            in driver.session.last_message.text
+        )
         assert "temporarily unavailable" not in driver.session.last_message.text
     finally:
         await _close_driver(driver, http)

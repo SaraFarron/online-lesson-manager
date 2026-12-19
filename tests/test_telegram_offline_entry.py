@@ -1,5 +1,6 @@
 import httpx
 
+from i18n import t
 from telegram.api import (
     AUTHORIZATION_TTL_SECONDS,
     BackendClient,
@@ -47,68 +48,87 @@ async def test_offline_start_is_schedule_only_and_requires_fresh_in_memory_ident
         try:
             await driver.text("/start")
             await teacher_defaults(driver)
-            await driver.click("Register")
+            await driver.click(t("bot.onboarding.register_button"))
             stale_actions = [
-                driver.callback_data("Add lesson"),
-                driver.callback_data("Manage events"),
-                driver.callback_data("Homework"),
-                driver.callback_data("Manage homework"),
+                driver.callback_data(t("bot.home.add_lesson_button")),
+                driver.callback_data(t("bot.home.manage_events_button")),
+                driver.callback_data(t("bot.home.teacher_homework_button")),
+                driver.callback_data(t("bot.home.manage_homework_button")),
             ]
-            await driver.click("Today")
-            assert "No events" in driver.session.last_message.text
-            await driver.click("This week")
-            assert "Timezone:" in driver.session.last_message.text
-            await driver.click("Back to home")
+            await driver.click(t("bot.home.today_button"))
+            assert t("bot.schedule.no_events") in driver.session.last_message.text
+            await driver.click(t("bot.home.week_button"))
+            assert (
+                t("bot.schedule.timezone_line", timezone="UTC")
+                in driver.session.last_message.text
+            )
+            await driver.click(t("bot.schedule.home_button"))
             assert api.offline_schedule_identity(driver.user_id) is not None
 
             online = False
             requests.clear()
             await driver.text("/start")
-            assert _button_labels(driver) == ["Today", "This week"]
+            assert _button_labels(driver) == [
+                t("bot.home.today_button"),
+                t("bot.home.week_button"),
+            ]
             assert (
-                "Only previously cached schedules" in driver.session.last_message.text
+                t("bot.home.offline_window", feedback="")
+                in driver.session.last_message.text
             )
-            assert "TEACHER:" not in driver.session.last_message.text
+            assert f"{t('bot.common.role_teacher')}:" not in (
+                driver.session.last_message.text
+            )
             requests_after_start = len(requests)
 
             for callback_data in stale_actions:
                 await driver.click(data=callback_data)
                 assert len(requests) == requests_after_start
                 assert driver.session.calls[-1].__api_method__ == "answerCallbackQuery"
-            assert _button_labels(driver) == ["Today", "This week"]
+            assert _button_labels(driver) == [
+                t("bot.home.today_button"),
+                t("bot.home.week_button"),
+            ]
 
-            await driver.click("Today")
-            assert "OFFLINE — cached schedule" in driver.session.last_message.text
-            assert "Schedule for " in driver.session.last_message.text
+            await driver.click(t("bot.home.today_button"))
+            assert t("bot.schedule.offline_title") in driver.session.last_message.text
+            assert (
+                t("bot.schedule.day_title", date="") in driver.session.last_message.text
+            )
             assert "Today's schedule" not in driver.session.last_message.text
             assert (
-                "no eligible cached copy is available"
+                t("bot.schedule.range_unavailable")
                 not in driver.session.last_message.text
             )
-            await driver.click("Back to home")
-            await driver.click("This week")
-            assert "OFFLINE — cached schedule" in driver.session.last_message.text
+            await driver.click(t("bot.schedule.home_button"))
+            await driver.click(t("bot.home.week_button"))
+            assert t("bot.schedule.offline_title") in driver.session.last_message.text
             assert "This week's schedule" not in driver.session.last_message.text
-            await driver.click("◀ Previous week")
+            await driver.click(t("bot.schedule.previous_week_button"))
             assert (
-                "no eligible cached copy is available"
-                in driver.session.last_message.text
+                t("bot.schedule.range_unavailable") in driver.session.last_message.text
             )
-            assert "OFFLINE — cached schedule" not in driver.session.last_message.text
-            await driver.click("Next week ▶")
-            assert "OFFLINE — cached schedule" in driver.session.last_message.text
+            assert (
+                t("bot.schedule.offline_title") not in driver.session.last_message.text
+            )
+            await driver.click(t("bot.schedule.next_week_button"))
+            assert t("bot.schedule.offline_title") in driver.session.last_message.text
             assert "This week's schedule" not in driver.session.last_message.text
-            await driver.click("Next week ▶")
+            await driver.click(t("bot.schedule.next_week_button"))
             assert (
-                "no eligible cached copy is available"
-                in driver.session.last_message.text
+                t("bot.schedule.range_unavailable") in driver.session.last_message.text
             )
-            assert "OFFLINE — cached schedule" not in driver.session.last_message.text
-            await driver.click("◀ Previous week")
-            assert "OFFLINE — cached schedule" in driver.session.last_message.text
+            assert (
+                t("bot.schedule.offline_title") not in driver.session.last_message.text
+            )
+            await driver.click(t("bot.schedule.previous_week_button"))
+            assert t("bot.schedule.offline_title") in driver.session.last_message.text
 
             await unknown.text("/start")
-            assert "No offline account is created." in unknown.session.last_message.text
+            assert (
+                t("bot.home.unavailable_window", feedback="")
+                in unknown.session.last_message.text
+            )
             assert _button_labels(unknown) == []
 
             restarted_api = BackendClient(http, bot_service_key)
@@ -117,13 +137,17 @@ async def test_offline_start_is_schedule_only_and_requires_fresh_in_memory_ident
             )
             await restarted.text("/start")
             assert (
-                "No offline account is created." in restarted.session.last_message.text
+                t("bot.home.unavailable_window", feedback="")
+                in restarted.session.last_message.text
             )
             assert _button_labels(restarted) == []
 
             clock[0] += AUTHORIZATION_TTL_SECONDS
             await driver.text("/start")
-            assert "No offline account is created." in driver.session.last_message.text
+            assert (
+                t("bot.home.unavailable_window", feedback="")
+                in driver.session.last_message.text
+            )
             assert _button_labels(driver) == []
             assert api.offline_schedule_identity(driver.user_id) is None
         finally:

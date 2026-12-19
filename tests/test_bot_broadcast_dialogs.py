@@ -11,6 +11,7 @@ from backend.notifications.constants import AcknowledgementOutcome
 from backend.notifications.models import NotificationIntent, TeacherBroadcast
 from backend.notifications.schemas import AcknowledgeRequest
 from backend.notifications.service import acknowledge_intent, claim_pending_intents
+from i18n import t
 from telegram.api import BackendClient
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver, rendered_utf16_length
@@ -358,13 +359,29 @@ async def test_maximum_broadcast_preview_is_escaped_and_length_safe(
         await driver.click("Предпросмотр")
 
         first_page = driver.session.last_message.text
-        assert "Сообщение (page 1 of 4)" in first_page
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.broadcast.message_label"),
+                page=1,
+                total=4,
+            )
+            in first_page
+        )
         assert "&amp;" in first_page
         assert rendered_utf16_length(first_page) < 4096
 
         await driver.click("Следующее сообщение")
         second_page = driver.session.last_message.text
-        assert "Сообщение (page 2 of 4)" in second_page
+        assert (
+            t(
+                "bot.homework.text_page_heading",
+                label=t("bot.broadcast.message_label"),
+                page=2,
+                total=4,
+            )
+            in second_page
+        )
         assert rendered_utf16_length(second_page) < 4096
     finally:
         await _close(driver, http)

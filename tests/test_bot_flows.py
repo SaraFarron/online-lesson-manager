@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 from backend.auth.models import StudentProfile, TeacherProfile, User
+from i18n import t
 from telegram.api import BackendClient, CircuitBreaker
 from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
@@ -21,17 +22,19 @@ async def test_combined_signup_invitation_restart_and_stale_callback(
     try:
         await teacher.text("/start")
         await teacher_defaults(teacher)
-        await teacher.click("Register")
+        await teacher.click(t("bot.onboarding.register_button"))
         teacher_view = await api.view(teacher.user_id, teacher.user_id)
-        invitation = teacher.session.last_message.text.split("Student invitation: ")[1]
+        invitation = teacher.session.last_message.text.split(
+            t("bot.home.student_invitation", invitation="")
+        )[1]
         payload = parse_qs(urlsplit(invitation).query)["start"][0]
         await student.text("/start " + payload)
-        await student.click("Confirm teacher")
-        await student.click("Use current/default")
-        await student.click("Use current/default")
-        await student.click("Use current minutes/off")
-        await student.click("Use current/default")
-        stale_submit = student.callback_data("Register")
+        await student.click(t("bot.onboarding.confirm_teacher_button"))
+        await student.click(t("bot.onboarding.use_default_button"))
+        await student.click(t("bot.onboarding.use_default_button"))
+        await student.click(t("bot.onboarding.use_default_reminder_button"))
+        await student.click(t("bot.onboarding.use_default_button"))
+        stale_submit = student.callback_data(t("bot.onboarding.register_button"))
         await asyncio.gather(
             student.click(data=stale_submit), student.click(data=stale_submit)
         )
@@ -67,7 +70,7 @@ async def test_combined_signup_invitation_restart_and_stale_callback(
     )
     try:
         await restarted.text("/start")
-        assert "STUDENT" in restarted.session.last_message.text
+        assert f"{t('bot.common.role_student')}:" in restarted.session.last_message.text
         await restarted.click(data=stale_submit)
         assert restarted.session.calls[-1].__api_method__ == "answerCallbackQuery"
         user = await db_session.get(User, student_view.account.id)
@@ -75,7 +78,10 @@ async def test_combined_signup_invitation_restart_and_stale_callback(
         await db_session.commit()
         await restarted.text("/start")
         assert "неактивен" in restarted.session.last_message.text
-        assert "STUDENT:" not in restarted.session.last_message.text
+        assert (
+            f"{t('bot.common.role_student')}:"
+            not in restarted.session.last_message.text
+        )
     finally:
         await restarted.close()
 
@@ -98,27 +104,34 @@ async def test_invalid_weekdays_late_workday_and_failed_submit_preserve_draft(
         driver = BotDriver(build_dispatcher(api))
         try:
             await driver.text("/start")
-            await driver.click("Register as teacher")
-            await driver.click("Use current/default")
+            await driver.click(t("bot.home.register_teacher_button"))
+            await driver.click(t("bot.onboarding.use_default_button"))
             await driver.text("19:00")
             await driver.text("22 00")
             for day in ["✓ Пн", "✓ Вт", "✓ Ср", "✓ Чт", "✓ Пт"]:
                 await driver.click(day)
-            await driver.click("Next")
-            assert "Select at least one" in driver.session.last_message.text
+            await driver.click(t("bot.common.next"))
+            assert (
+                t("bot.common.select_working_day") in driver.session.last_message.text
+            )
             await driver.click("Сб")
-            await driver.click("Next")
+            await driver.click(t("bot.common.next"))
             for _ in range(5):
-                await driver.click("Use current/default")
+                await driver.click(t("bot.onboarding.use_default_button"))
             offline[0] = True
-            await driver.click("Register")
-            assert "Бэкенд недоступен" in driver.session.last_message.text
-            assert "Work starts: 19:00" in driver.session.last_message.text
+            await driver.click(t("bot.onboarding.register_button"))
+            assert t("api.backend_unavailable") in driver.session.last_message.text
+            assert (
+                f"{t('bot.onboarding.step.work_start.title')}: 19:00"
+                in driver.session.last_message.text
+            )
             assert await db_session.scalar(select(func.count()).select_from(User)) == 0
             offline[0] = False
             now[0] = 6
-            await driver.click("Register")
-            assert "TEACHER:" in driver.session.last_message.text
+            await driver.click(t("bot.onboarding.register_button"))
+            assert (
+                f"{t('bot.common.role_teacher')}:" in driver.session.last_message.text
+            )
             view = await api.view(driver.user_id, driver.user_id)
             assert (
                 view.teacher.work_start == "19:00" and view.teacher.work_end == "22:00"
@@ -136,42 +149,45 @@ async def test_invitation_revalidated_at_submit(
     try:
         await teacher.text("/start")
         await teacher_defaults(teacher)
-        await teacher.click("Register")
+        await teacher.click(t("bot.onboarding.register_button"))
         view = await api.view(teacher.user_id, teacher.user_id)
         await student.text("/start " + view.teacher.code)
-        await student.click("Confirm teacher")
-        await student.click("Use current/default")
-        await student.click("Use current/default")
-        await student.click("Disable")
-        await student.click("Disable")
+        await student.click(t("bot.onboarding.confirm_teacher_button"))
+        await student.click(t("bot.onboarding.use_default_button"))
+        await student.click(t("bot.onboarding.use_default_button"))
+        await student.click(t("bot.common.disable"))
+        await student.click(t("bot.common.disable"))
         owner = await db_session.get(User, view.account.id)
         owner.is_active = False
         await db_session.commit()
-        await student.click("Register")
+        await student.click(t("bot.onboarding.register_button"))
         assert "не найдены" in student.session.last_message.text
-        assert "Review" in student.session.last_message.text
+        assert "Проверка" in student.session.last_message.text
         assert await db_session.scalar(select(func.count()).select_from(User)) == 1
     finally:
         await teacher.close()
         await student.close()
 
 
-@pytest.mark.parametrize("role", ["TEACHER", "STUDENT"])
+@pytest.mark.parametrize(
+    "register_key",
+    ["bot.home.register_teacher_button", "bot.home.register_student_button"],
+)
 async def test_incomplete_draft_restart_does_not_create_account(
-    client, db_session, bot_service_key, role
+    client, db_session, bot_service_key, register_key
 ) -> None:
     api = BackendClient(client, bot_service_key)
     driver = BotDriver(build_dispatcher(api))
     try:
         await driver.text("/start")
-        await driver.click("Register as " + role.lower())
+        await driver.click(t(register_key))
     finally:
         await driver.close()
     restarted = BotDriver(build_dispatcher(BackendClient(client, bot_service_key)))
     try:
         await restarted.text("/start")
-        assert restarted.callback_data("Register as teacher")
-        assert restarted.callback_data("Register as student")
+        assert restarted.callback_data(t("bot.home.register_teacher_button"))
+        assert restarted.callback_data(t("bot.home.register_student_button"))
         assert await db_session.scalar(select(func.count()).select_from(User)) == 0
     finally:
         await restarted.close()

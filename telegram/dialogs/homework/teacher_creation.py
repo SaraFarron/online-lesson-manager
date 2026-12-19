@@ -147,7 +147,7 @@ async def homework_data(dialog_manager: DialogManager, **_: Any) -> dict[str, An
     picker_label = page_label(
         skip // STUDENT_PAGE_SIZE + 1,
         page_count(total, STUDENT_PAGE_SIZE),
-        plural("bot.homework.students_count", total, count=total),
+        plural("bot.homework.students_count", total),
     )
     attachments = data.get("attachments", [])
     attachment_lines = [
@@ -600,7 +600,6 @@ async def receive_document(
         manager.dialog_data["error"] = plural(
             "bot.homework.attachments_limit",
             MAX_HOMEWORK_ATTACHMENTS,
-            count=MAX_HOMEWORK_ATTACHMENTS,
         )
         await manager.show(show_mode=ShowMode.EDIT)
         return

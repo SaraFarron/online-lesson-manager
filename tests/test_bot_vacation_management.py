@@ -16,6 +16,7 @@ from backend.auth.models import (
 )
 from backend.constants import EventType
 from backend.events.models import Event, RecurrentCancels, RecurrentEvent
+from i18n import t
 from telegram.api import (
     BackendClient,
     BackendError,
@@ -27,6 +28,30 @@ from telegram.runtime import build_dispatcher
 from tests.bot_support import BotDriver
 
 _TELEGRAM_IDS = count(5_700_000_000, 3)
+_TIMEZONE_LABEL = t("bot.home.timezone_line", timezone="").strip()
+
+
+def _prompt(key: str) -> str:
+    return t(key, hint=t("bot.vacations.date_format_hint"))
+
+
+def _review_block(first: str, last: str) -> str:
+    return t(
+        "bot.vacations.review_interval",
+        first=first,
+        last=last,
+        timezone="Asia/Bangkok",
+    )
+
+
+def _review_heading(subject: str) -> str:
+    return t(
+        "bot.vacations.review_window",
+        feedback="",
+        subject_label=subject,
+        review="",
+        notice="",
+    ).split("\n", 1)[0]
 
 
 async def _seed_accounts(
@@ -162,29 +187,29 @@ async def _create_vacation(
     start_date: str,
     end_date: str,
 ) -> None:
-    await driver.click("Add vacation")
+    await driver.click(t("bot.vacations.add_button"))
     if subject is not None:
-        await driver.click("Change assignee")
+        await driver.click(t("bot.vacations.change_assignee_button"))
         await driver.click(subject)
     screen_message_id = driver.session.last_message.message_id
-    assert "Timezone:" not in driver.session.last_message.text
+    assert _TIMEZONE_LABEL not in driver.session.last_message.text
     assert "Asia/Bangkok" not in driver.session.last_message.text
     start_message_id = driver.update_id + 1
     await driver.text(start_date)
     assert driver.deleted_message_ids()[-1] == start_message_id
     assert driver.session.last_message.message_id == screen_message_id
-    assert "Enter the last vacation date (inclusive)" in (
+    assert _prompt("bot.vacations.end_date_prompt") in (
         driver.session.last_message.text
     )
     assert "start date" not in driver.session.last_message.text
     assert "midnight" not in driver.session.last_message.text
-    assert "Timezone:" not in driver.session.last_message.text
+    assert _TIMEZONE_LABEL not in driver.session.last_message.text
     assert "Asia/Bangkok" not in driver.session.last_message.text
     end_message_id = driver.update_id + 1
     await driver.text(end_date)
     assert driver.deleted_message_ids()[-1] == end_message_id
-    assert "Timezone:" in driver.session.last_message.text
-    await driver.click("Save vacation")
+    assert _TIMEZONE_LABEL in driver.session.last_message.text
+    await driver.click(t("bot.vacations.save_button"))
 
 
 def _vacation_button(driver: BotDriver, subject: str) -> str:
@@ -211,9 +236,9 @@ async def test_vacation_rejects_end_date_before_start_without_deleting_it(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Add vacation")
-        await driver.click("Change assignee")
-        await driver.click("Personal vacation")
+        await driver.click(t("bot.vacations.add_button"))
+        await driver.click(t("bot.vacations.change_assignee_button"))
+        await driver.click(t("bot.vacations.personal_subject"))
 
         screen_message_id = driver.session.last_message.message_id
         start_message_id = driver.update_id + 1
@@ -222,7 +247,10 @@ async def test_vacation_rejects_end_date_before_start_without_deleting_it(
         assert driver.session.last_message.message_id == screen_message_id
         rejected_message_id = driver.update_id + 1
         await driver.text("04/11/2030")
-        assert "cannot be before its start date" in driver.session.last_message.text
+        assert (
+            t("bot.vacations.error_end_before_start")
+            in driver.session.last_message.text
+        )
         assert driver.deleted_message_ids() == [start_message_id]
         assert rejected_message_id not in driver.deleted_message_ids()
     finally:
@@ -246,19 +274,22 @@ async def test_personal_vacation_picker_is_optional_and_failure_keeps_draft(
     monkeypatch.setattr(api, "read_student_picker", fail_picker)
     try:
         await _open_vacations(driver)
-        await driver.click("Add vacation")
+        await driver.click(t("bot.vacations.add_button"))
         assert not any(
             request.url.path == "/api/v1/auth/teacher/students" for request in requests
         )
 
-        await driver.click("Change assignee")
+        await driver.click(t("bot.vacations.change_assignee_button"))
         assert picker_calls == 1
-        assert "Бэкенд недоступен." in driver.session.last_message.text
-        assert "Enter the start date" in driver.session.last_message.text
+        assert t("api.backend_unavailable") in driver.session.last_message.text
+        assert (
+            _prompt("bot.vacations.start_date_prompt")
+            in driver.session.last_message.text
+        )
 
         await driver.text("04/11/2030")
         await driver.text("04/11/2030")
-        await driver.click("Save vacation")
+        await driver.click(t("bot.vacations.save_button"))
         vacation = (
             await db_session.execute(
                 select(Event).where(Event.event_type == EventType.VACATION.value)
@@ -280,16 +311,14 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Add vacation")
+        await driver.click(t("bot.vacations.add_button"))
         await driver.text("04/11/2030")
-        assert "Enter the last vacation date (inclusive)" in (
+        assert _prompt("bot.vacations.end_date_prompt") in (
             driver.session.last_message.text
         )
         await driver.text("06/11/2030")
         review = driver.session.last_message.text
-        assert "First vacation date: 4 нояб. (2030)" in review
-        assert "Last vacation date: 6 нояб. (2030)" in review
-        assert "Timezone: Asia/Bangkok" in review
+        assert _review_block("4 нояб. (2030)", "6 нояб. (2030)") in review
         for removed in (
             "Starts:",
             "November",
@@ -300,42 +329,56 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
             assert removed not in review
         assert "Change start time" not in _labels(driver)
 
-        await driver.click("Change assignee")
+        await driver.click(t("bot.vacations.change_assignee_button"))
         await driver.click("Alice Learner")
-        assert "Review vacation for Alice Learner" in driver.session.last_message.text
-        assert "First vacation date: 4 нояб. (2030)" in driver.session.last_message.text
-        assert "Last vacation date: 6 нояб. (2030)" in driver.session.last_message.text
-        await driver.click("Change assignee")
-        await driver.click("Back")
-        assert "Review vacation for Alice Learner" in driver.session.last_message.text
+        assert _review_heading("Alice Learner") in driver.session.last_message.text
+        assert (
+            _review_block("4 нояб. (2030)", "6 нояб. (2030)")
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.vacations.change_assignee_button"))
+        await driver.click(t("bot.common.back"))
+        assert _review_heading("Alice Learner") in driver.session.last_message.text
 
-        await driver.click("Change last vacation date")
+        await driver.click(t("bot.vacations.change_end_button"))
         await driver.text("07/11/2030")
-        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
-        await driver.click("Change start date")
+        assert (
+            _review_block("4 нояб. (2030)", "7 нояб. (2030)")
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.vacations.change_start_button"))
         await driver.text("05/11/2030")
-        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
+        assert (
+            _review_block("5 нояб. (2030)", "7 нояб. (2030)")
+            in driver.session.last_message.text
+        )
 
-        await driver.click("Change last vacation date")
-        await driver.click("Back")
-        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
-        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
+        await driver.click(t("bot.vacations.change_end_button"))
+        await driver.click(t("bot.common.back"))
+        assert (
+            _review_block("5 нояб. (2030)", "7 нояб. (2030)")
+            in driver.session.last_message.text
+        )
 
-        await driver.click("Change start date")
+        await driver.click(t("bot.vacations.change_start_button"))
         rejected_message_id = driver.update_id + 1
         await driver.text("08/11/2030")
-        assert "cannot be after its end date" in driver.session.last_message.text
+        assert (
+            t("bot.vacations.error_start_after_end") in driver.session.last_message.text
+        )
         assert rejected_message_id not in driver.deleted_message_ids()
-        await driver.click("Back")
-        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
-        assert "Last vacation date: 7 нояб. (2030)" in driver.session.last_message.text
+        await driver.click(t("bot.common.back"))
+        assert (
+            _review_block("5 нояб. (2030)", "7 нояб. (2030)")
+            in driver.session.last_message.text
+        )
         assert not any(
             request.url.path.startswith("/api/v1/vacations")
             and request.method in {"POST", "PUT"}
             for request in requests
         )
 
-        await driver.click("Save vacation")
+        await driver.click(t("bot.vacations.save_button"))
         vacation = (
             await db_session.execute(
                 select(Event).where(Event.event_type == EventType.VACATION.value)
@@ -345,8 +388,8 @@ async def test_vacation_focused_edits_return_to_review_and_preserve_draft(
         assert vacation.start == datetime(2030, 11, 4, 17)
         assert vacation.end == datetime(2030, 11, 7, 17)
 
-        await driver.click("Add vacation")
-        await driver.click("Cancel")
+        await driver.click(t("bot.vacations.add_button"))
+        await driver.click(t("bot.common.cancel"))
         vacations = list(
             (
                 await db_session.execute(
@@ -368,16 +411,22 @@ async def test_vacation_back_from_end_date_returns_to_start_date_prompt(
     )
     try:
         await _open_vacations(driver)
-        await driver.click("Add vacation")
+        await driver.click(t("bot.vacations.add_button"))
         await driver.text("04/11/2030")
-        await driver.click("Back")
-        assert "Enter the start date" in driver.session.last_message.text
+        await driver.click(t("bot.common.back"))
+        assert (
+            _prompt("bot.vacations.start_date_prompt")
+            in driver.session.last_message.text
+        )
         await driver.text("05/11/2030")
-        assert "Enter the last vacation date (inclusive)" in (
+        assert _prompt("bot.vacations.end_date_prompt") in (
             driver.session.last_message.text
         )
         await driver.text("05/11/2030")
-        assert "First vacation date: 5 нояб. (2030)" in driver.session.last_message.text
+        assert (
+            _review_block("5 нояб. (2030)", "5 нояб. (2030)")
+            in driver.session.last_message.text
+        )
     finally:
         await _close_bot(driver, http)
 
@@ -394,15 +443,15 @@ async def test_inferred_year_back_restores_existing_vacation_draft(
         start = today + timedelta(days=400)
         end = today + timedelta(days=420)
         await _open_vacations(driver)
-        await driver.click("Add vacation")
+        await driver.click(t("bot.vacations.add_button"))
         await driver.text(start.strftime("%d/%m/%Y"))
         await driver.text(end.strftime("%d/%m/%Y"))
         original_review = driver.session.last_message.text
 
-        await driver.click("Change start date")
+        await driver.click(t("bot.vacations.change_start_button"))
         await driver.text((today - timedelta(days=7)).strftime("%d/%m"))
         assert "в следующем году" in driver.session.last_message.text
-        await driver.click("Back")
+        await driver.click(t("bot.common.back"))
         assert driver.session.last_message.text == original_review
         assert not any(
             request.url.path.startswith("/api/v1/vacations")
@@ -553,14 +602,14 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
     )
     try:
         await _open_vacations(driver)
-        assert "No vacations." in driver.session.last_message.text
+        assert t("bot.vacations.empty_list") in driver.session.last_message.text
         await _create_vacation(
             driver,
             subject="Alice Learner",
             start_date="04/11/2030",
             end_date="04/11/2030",
         )
-        assert "Vacation created." in driver.session.last_message.text
+        assert t("bot.vacations.created_notice") in driver.session.last_message.text
         assert _vacation_button(driver, "Alice Learner") == (
             "Alice Learner · 4 нояб. (2030) – 4 нояб. (2030)"
         )
@@ -596,25 +645,30 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
         )
         assert [item.id for item in listed.items] == [vacation.id]
         await driver.click(_vacation_button(driver, "Alice Learner"))
-        assert "First vacation date: 4 нояб. (2030)" in driver.session.last_message.text
-        assert "Last vacation date: 4 нояб. (2030)" in driver.session.last_message.text
+        assert (
+            _review_block("4 нояб. (2030)", "4 нояб. (2030)")
+            in driver.session.last_message.text
+        )
         assert "Starts:" not in driver.session.last_message.text
         assert "2030-11-04" not in driver.session.last_message.text
         assert "(UTC" not in driver.session.last_message.text
 
-        await driver.click("Edit vacation")
-        await driver.click("Change last vacation date")
+        await driver.click(t("bot.vacations.edit_button"))
+        await driver.click(t("bot.vacations.change_end_button"))
         await driver.text("06/11/2030")
-        assert "Last vacation date: 6 нояб. (2030)" in driver.session.last_message.text
-        await driver.click("Save vacation")
-        assert "Vacation updated." in driver.session.last_message.text
+        assert (
+            _review_block("4 нояб. (2030)", "6 нояб. (2030)")
+            in driver.session.last_message.text
+        )
+        await driver.click(t("bot.vacations.save_button"))
+        assert t("bot.vacations.updated_notice") in driver.session.last_message.text
         updated = await db_session.get(Event, vacation.id)
         assert updated is not None
         await db_session.refresh(updated)
         assert updated.user_id == student.id
         assert updated.start == datetime(2030, 11, 3, 17)
         assert updated.end == datetime(2030, 11, 6, 17)
-        assert "Vacation updated." in driver.session.last_message.text
+        assert t("bot.vacations.updated_notice") in driver.session.last_message.text
         update_request = next(
             request
             for request in requests
@@ -630,17 +684,17 @@ async def test_teacher_creates_edits_and_deletes_student_vacation(
             item.source_id for item in _schedule_items(end_boundary)
         }
 
-        await driver.click("Back to list")
+        await driver.click(t("bot.vacations.back_to_list_button"))
         await driver.click(_vacation_button(driver, "Alice Learner"))
-        await driver.click("Delete vacation")
+        await driver.click(t("bot.vacations.delete_button"))
         assert await db_session.get(Event, vacation.id) is not None
-        assert "will not be restored" in driver.session.last_message.text
-        await driver.click("Confirm delete")
+        assert t("bot.vacations.delete_warning") in driver.session.last_message.text
+        await driver.click(t("bot.vacations.confirm_delete_button"))
         deleted_id = await db_session.scalar(
             select(Event.id).where(Event.id == vacation.id)
         )
         assert deleted_id is None
-        assert "Vacation deleted." in driver.session.last_message.text
+        assert t("bot.vacations.deleted_notice") in driver.session.last_message.text
 
         restored_schedule = await api.read_schedule_day(
             _telegram_id(student), _telegram_id(student), date(2030, 11, 4)
@@ -753,19 +807,16 @@ async def test_student_creates_own_vacation_and_unknown_create_is_not_replayed(
         markup = driver.session.last_message.reply_markup
         assert markup is not None
         buttons = [button.text for row in markup.inline_keyboard for button in row]
-        assert "Add vacation" in buttons
+        assert t("bot.vacations.add_button") in buttons
         await _create_vacation(
             driver,
             subject=None,
             start_date="04/11/2030",
             end_date="05/11/2030",
         )
-        unknown = (
-            "The save result is unknown. Current vacations are reloaded; "
-            "the write will not be repeated."
-        )
+        unknown = t("bot.vacations.save_unknown_warning")
         assert driver.session.last_message.text.startswith(
-            f"<b>⚠️ Внимание</b>\n{unknown}\n\n"
+            f"<b>{t('shared.feedback_warning')}</b>\n{unknown}\n\n"
         )
         assert driver.session.last_message.text.count(unknown) == 1
         vacation = (
@@ -862,11 +913,14 @@ async def test_vacation_list_and_assignee_picker_use_one_button_per_row(
         assert [len(row) for row in rows] == [1, 1, 1, 1]
         assert rows[0][0].startswith("Alice Learner · ")
         assert rows[1][0].startswith("Bob Learner · ")
-        assert rows[2:] == [["Add vacation"], ["Back to home"]]
+        assert rows[2:] == [
+            [t("bot.vacations.add_button")],
+            [t("bot.vacations.home_button")],
+        ]
         assert "Vacation list" not in [text for row in rows for text in row]
 
-        await driver.click("Add vacation")
-        await driver.click("Change assignee")
+        await driver.click(t("bot.vacations.add_button"))
+        await driver.click(t("bot.vacations.change_assignee_button"))
         markup = driver.session.last_message.reply_markup
         assert markup is not None
         picker_rows = [
