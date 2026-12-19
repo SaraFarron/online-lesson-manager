@@ -327,6 +327,22 @@ from backend.notifications import service as notification_service
 from backend.posts.constants import ErrorCode as PostsErrorCode
 ```
 
+## Localization
+
+- The Russian catalog lives in the neutral top-level package `i18n/`:
+  `ru.py` (`MESSAGES`, keyed by dotted English keys such as `bot.lessons.*`,
+  `api.*`, `notification.*`, `pages.*`), `lookup.py` (`t`, `plural`,
+  `template`), and `types.py` (`Message`, `PluralForms`).
+- Backend and `telegram/` use `from i18n import t` for user-visible text.
+  Bot code must not import backend packages (enforced by
+  `tests/test_package_boundaries.py`).
+- Keep machine values untranslated: callback and button ids, state names, API
+  field names, machine error codes, ISO timestamps, and `%z`.
+- Dates are rendered in Russian "Day Month" order via the helpers in
+  `telegram/shared/inputs.py`.
+- Every new user-visible string needs a key in `i18n/ru.py`;
+  `tests/test_i18n_catalog.py` scans literal `t(...)` keys.
+
 ## Async Routes
 
 ### Decision rule
